@@ -69,30 +69,30 @@ struct RootTabView: View {
     @Bindable var store: ValoStore
 
     var body: some View {
-        ZStack(alignment: .top) {
-            TabView(selection: $store.selectedTab) {
-                CalculatorTabView(store: store)
-                    .tabItem {
-                        Label("Calculadora", systemImage: "dollarsign.arrow.circlepath")
-                    }
-                    .tag(MainTab.calculator)
+        // TabView directamente como vista raíz (sin ZStack envolvente que interfiera con UIWindowScene ni AssistiveTouch)
+        TabView(selection: $store.selectedTab) {
+            CalculatorTabView(store: store)
+                .tabItem {
+                    Label("Calculadora", systemImage: "dollarsign.arrow.circlepath")
+                }
+                .tag(MainTab.calculator)
 
-                ToolsTabView(store: store)
-                    .tabItem {
-                        Label("Herramientas", systemImage: "square.grid.2x2.fill")
-                    }
-                    .tag(MainTab.tools)
+            ToolsTabView(store: store)
+                .tabItem {
+                    Label("Herramientas", systemImage: "square.grid.2x2.fill")
+                }
+                .tag(MainTab.tools)
 
-                HistoryTabView(store: store)
-                    .tabItem {
-                        Label("Historial", systemImage: "chart.xyaxis.line")
-                    }
-                    .tag(MainTab.history)
-            }
-            .onChange(of: store.selectedTab) { _, _ in
-                KeyboardHelper.dismiss()
-            }
-
+            HistoryTabView(store: store)
+                .tabItem {
+                    Label("Historial", systemImage: "chart.xyaxis.line")
+                }
+                .tag(MainTab.history)
+        }
+        .onChange(of: store.selectedTab) { _, _ in
+            KeyboardHelper.dismiss()
+        }
+        .overlay(alignment: .top) {
             if let toast = store.toastMessage {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
@@ -106,8 +106,8 @@ struct RootTabView: View {
                 .background(.regularMaterial, in: Capsule())
                 .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 .padding(.top, 8)
+                .allowsHitTesting(false)
                 .transition(.move(edge: .top).combined(with: .opacity))
-                .zIndex(100)
             }
         }
         .sheet(isPresented: $store.showQuickPagoMovilSheet) {

@@ -219,13 +219,6 @@ struct PriceComparatorToolView: View {
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Comparador")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Listo") { KeyboardHelper.dismiss() }
-                    .fontWeight(.semibold)
-            }
-        }
     }
 }
 
@@ -411,13 +404,6 @@ struct MixedChangeToolView: View {
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Vuelto Mixto")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Listo") { KeyboardHelper.dismiss() }
-                    .fontWeight(.semibold)
-            }
-        }
     }
 }
 
@@ -669,11 +655,6 @@ struct ShoppingListToolView: View {
                         }
                     }
                 }
-            }
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Listo") { KeyboardHelper.dismiss() }
-                    .fontWeight(.semibold)
             }
         }
     }
@@ -927,13 +908,6 @@ struct ProjectionToolView: View {
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Proyección")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Listo") { KeyboardHelper.dismiss() }
-                    .fontWeight(.semibold)
-            }
-        }
         .task(id: baseCurrency) {
             let src: HistorySource = (baseCurrency == .euroBcv) ? .euroBcv : (baseCurrency == .usdt ? .paralelo : .dolarBcv)
             historySeries = await store.loadHistorySeries(src)

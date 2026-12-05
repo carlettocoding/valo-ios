@@ -183,6 +183,51 @@ struct CalculatorTabView: View {
                     }
                     .padding(.vertical, 4)
 
+                    // Barra integrada de operadores matemáticos (evita UITextEffectsWindow de ToolbarItemGroup que bloquea AssistiveTouch)
+                    HStack(spacing: 6) {
+                        ForEach(["+", "−", "×", "÷", "(", ")"], id: \.self) { op in
+                            Button {
+                                appendOperator(op)
+                                store.triggerHaptic(.light)
+                            } label: {
+                                Text(op)
+                                    .font(.subheadline.weight(.bold))
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .foregroundStyle(.primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            evaluateActiveField()
+                            store.triggerHaptic(.medium)
+                        } label: {
+                            Text("=")
+                                .font(.subheadline.weight(.heavy))
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background(Color.blue, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+
+                        if focusedField != nil {
+                            Button {
+                                evaluateActiveField()
+                                focusedField = nil
+                                KeyboardHelper.dismiss()
+                            } label: {
+                                Image(systemName: "keyboard.chevron.compact.down")
+                                    .font(.subheadline.weight(.bold))
+                                    .frame(width: 36, height: 34)
+                                    .background(Color.blue.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .foregroundStyle(.blue)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 2)
+
                     // Montos rápidos
                     HStack(spacing: 8) {
                         ForEach([10, 20, 50, 100, 200], id: \.self) { amt in
@@ -324,39 +369,6 @@ struct CalculatorTabView: View {
                             Image(systemName: "square.and.arrow.up")
                         }
                     }
-                }
-
-                ToolbarItemGroup(placement: .keyboard) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(["+", "−", "×", "÷", "(", ")"], id: \.self) { op in
-                                Button(op) {
-                                    appendOperator(op)
-                                }
-                                .font(.headline.weight(.semibold))
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 5)
-                                .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            }
-
-                            Button("=") {
-                                evaluateActiveField()
-                            }
-                            .font(.headline.weight(.bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(Color.blue.opacity(0.2), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        }
-                    }
-
-                    Spacer()
-
-                    Button("Listo") {
-                        evaluateActiveField()
-                        focusedField = nil
-                        KeyboardHelper.dismiss()
-                    }
-                    .fontWeight(.semibold)
                 }
             }
         }

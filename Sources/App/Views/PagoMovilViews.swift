@@ -362,11 +362,6 @@ struct PagoMovilAccountFormSheet: View {
                     .fontWeight(.bold)
                     .disabled(docNumber.filter(\.isNumber).count < 5 || phoneNumber.filter(\.isNumber).count != 7)
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Listo") { KeyboardHelper.dismiss() }
-                        .fontWeight(.semibold)
-                }
             }
             .onAppear {
                 if let acc = editingAccount {
