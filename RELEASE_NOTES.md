@@ -1,10 +1,9 @@
-## 🚀 Valo iOS v1.9.1 — Soporte Pantalla Completa Nativa (Edge-to-Edge) & Liquid Glass
+## 🚀 Valo iOS v1.9.0 — SwiftUI Nativo & Apple Liquid Glass (Alpha)
 
- Corrección de resolución nativa a pantalla completa para todas las diagonales modernas de iPhone (Mini, estándar, Plus, Pro, Pro Max) e iPad, preservando `UILaunchScreen` y permisos de segundo plano en el binario compilado.
+Versión **100% nativa en SwiftUI** compilada con **Xcode 26 (`macos-26`)** con paridad funcional frente a `Valo v1.9.0` y soporte de pantalla completa *edge-to-edge* en toda la familia iPhone e iPad.
 
-### ✨ Qué incluye esta versión (`v1.9.1`)
-* **📱 Pantalla Completa Real (Sin franjas negras):** Soporte nativo 100% *edge-to-edge* respetando Dynamic Island, Safe Areas e indicadores inferiores en cualquier tamaño de pantalla Apple.
-* **💧 Navegación Inferior con Apple Liquid Glass:** `TabView` nativo de iOS (*Calculadora*, *Herramientas* e *Historial*) compilado con el SDK de iOS 26.
+### ✨ Qué incluye esta versión (`v1.9.0`)
+* **📱 Pantalla Completa Nativa + Apple Liquid Glass:** Resolución completa sin franjas negras y `TabView` inferior compilado con el SDK de iOS 26.
 * **🎨 Estética Sistema Apple Puro:** Interfaz inspirada en *Bolsa*, *Wallet* y *Ajustes* de Apple, con barra de operadores matemáticos acoplada al teclado numérico oficial de iOS y gráficas interactivas **Swift Charts**.
 * **🖼️ Icono Multi-Apariencia Nativo:** Variantes nativas para los modos **Claro**, **Oscuro**, **Teñido (`Tinted`)** y **Cristal (`Clear`)** del Home Screen del iPhone.
 * **🔔 Notificaciones de Tasa Nueva BCV (`XXX,XX`):** Chequeo periódico en segundo plano (`BGAppRefreshTask`) compatible con cuentas gratuitas en SideStore, enviando alertas en formato simple de 2 decimales cuando se publica la tasa del siguiente día hábil.

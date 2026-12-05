@@ -12,21 +12,27 @@ struct QuickPagoMovilSheet: View {
             List {
                 if store.pmAccounts.isEmpty {
                     Section {
-                        ContentUnavailableView {
-                            Label("Sin cuentas de Pago Móvil", systemImage: "building.columns")
-                        } description: {
-                            Text("Registra tu banco, cédula y teléfono una sola vez para compartir o copiar en formato bancario.")
-                        } actions: {
-                            Button("Agregar mi primera cuenta") {
+                        VStack(spacing: 14) {
+                            Image(systemName: "building.columns.fill")
+                                .font(.system(size: 36))
+                                .foregroundStyle(.blue)
+                            Text("Sin cuentas de Pago Móvil")
+                                .font(.headline)
+                            Text("Registra tu banco, cédula y teléfono una sola vez para compartir o copiar tus datos en segundos.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                            ValoPrimaryButton(title: "Agregar mi primera cuenta", systemImage: "plus.circle.fill") {
                                 showAddAccountSheet = true
                             }
-                            .buttonStyle(.borderedProminent)
                         }
+                        .padding(.vertical, 12)
                     }
                 } else {
                     Section("Banco a utilizar") {
                         ForEach(store.pmAccounts) { acc in
                             Button {
+                                KeyboardHelper.dismiss()
                                 store.selectPmAccount(acc.id)
                             } label: {
                                 HStack {
@@ -54,6 +60,7 @@ struct QuickPagoMovilSheet: View {
                                     }
                                 }
                             }
+                            .buttonStyle(.plain)
                         }
                     }
 
@@ -65,6 +72,7 @@ struct QuickPagoMovilSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Pago Móvil")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -90,6 +98,7 @@ struct QuickPagoMovilSheet: View {
             }
             .sheet(isPresented: $showAddAccountSheet) {
                 PagoMovilAccountFormSheet(store: store, editingAccount: nil)
+                    .preferredColorScheme(store.preferredColorScheme)
             }
         }
     }
@@ -105,17 +114,14 @@ struct PagoMovilToolView: View {
     var body: some View {
         List {
             Section {
-                CompactRatesHeaderRow(store: store)
-            }
-
-            Section {
                 if store.pmAccounts.isEmpty {
-                    Text("Aún no tienes cuentas guardadas. Toca «Agregar cuenta» para registrar cualquiera de los 27 bancos afiliados.")
+                    Text("Aún no tienes cuentas guardadas. Toca el botón inferior para registrar cualquiera de los 27 bancos afiliados.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.pmAccounts) { acc in
                         Button {
+                            KeyboardHelper.dismiss()
                             store.selectPmAccount(acc.id)
                         } label: {
                             HStack {
@@ -147,9 +153,10 @@ struct PagoMovilToolView: View {
                                 }
                             }
                         }
+                        .buttonStyle(.plain)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
-                                if let idx = store.pmAccounts.firstIndex(of: acc) {
+                                if let idx = store.pmAccounts.firstIndex(where: { $0.id == acc.id }) {
                                     store.deletePmAccounts(at: IndexSet(integer: idx))
                                 }
                             } label: {
@@ -167,13 +174,12 @@ struct PagoMovilToolView: View {
                     }
                 }
 
-                Button {
+                ValoSecondaryButton(title: "Agregar cuenta de Pago Móvil", systemImage: "plus.circle.fill") {
+                    KeyboardHelper.dismiss()
                     accountToEdit = nil
                     showFormSheet = true
-                } label: {
-                    Label("Agregar cuenta de Pago Móvil", systemImage: "plus.circle.fill")
-                        .fontWeight(.semibold)
                 }
+                .padding(.vertical, 4)
             } header: {
                 Text("Mis Cuentas Afiliadas")
             } footer: {
@@ -189,6 +195,7 @@ struct PagoMovilToolView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Datos de Pago Móvil")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -200,6 +207,7 @@ struct PagoMovilToolView: View {
         }
         .sheet(isPresented: $showFormSheet) {
             PagoMovilAccountFormSheet(store: store, editingAccount: accountToEdit)
+                .preferredColorScheme(store.preferredColorScheme)
         }
     }
 }
@@ -220,6 +228,9 @@ struct PagoMovilOutputSection: View {
                     Text("💰 Datos + Monto").tag(true)
                 }
                 .pickerStyle(.segmented)
+                .onChange(of: includeAmount) { _, _ in
+                    KeyboardHelper.dismiss()
+                }
 
                 if includeAmount {
                     HStack {
@@ -231,39 +242,53 @@ struct PagoMovilOutputSection: View {
                             .font(.body.weight(.bold).monospacedDigit())
                         if store.currentCalculatedBsAmount > 0 {
                             Button("Usar Calc.") {
+                                KeyboardHelper.dismiss()
                                 amountBsText = ValoFormat.bankAmount(store.currentCalculatedBsAmount)
                             }
                             .font(.caption.weight(.bold))
-                            .buttonStyle(.bordered)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 7))
+                            .buttonStyle(.plain)
                         }
                     }
                 }
 
-                // Vista previa multi-línea claramente diferenciada (Banco, Cédula/RIF, Teléfono [+ Monto])
                 Text(outputs.readable)
                     .font(.footnote.monospaced())
                     .foregroundStyle(.primary)
-                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .textSelection(.enabled)
+                    .onTapGesture {
+                        KeyboardHelper.dismiss()
+                    }
 
-                Button {
-                    UIPasteboard.general.string = outputs.bankPlain
-                    store.triggerSuccessHaptic()
-                    store.showToast("Copiado para pegar en tu App Bancaria")
-                } label: {
-                    Label("Copiar para App Bancaria", systemImage: "doc.on.clipboard")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
+                VStack(spacing: 10) {
+                    ValoSecondaryButton(title: "Copiar para App Bancaria", systemImage: "doc.on.clipboard") {
+                        KeyboardHelper.dismiss()
+                        UIPasteboard.general.string = outputs.bankPlain
+                        store.triggerSuccessHaptic()
+                        store.showToast("Copiado para pegar en tu App Bancaria")
+                    }
 
-                ShareLink(item: outputs.readable) {
-                    Label("Compartir por WhatsApp / Apps", systemImage: "square.and.arrow.up")
-                        .font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                    ShareLink(item: outputs.readable) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                            Text("Compartir por WhatsApp / Apps")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Color.blue.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.borderedProminent)
+                .padding(.vertical, 4)
             }
         }
     }
@@ -326,6 +351,7 @@ struct PagoMovilAccountFormSheet: View {
                     TextField("Alias (ej. Personal, Negocio)", text: $alias)
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(editingAccount == nil ? "Nueva Cuenta" : "Editar Cuenta")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -338,6 +364,11 @@ struct PagoMovilAccountFormSheet: View {
                     }
                     .fontWeight(.bold)
                     .disabled(docNumber.filter(\.isNumber).count < 5 || phoneNumber.filter(\.isNumber).count != 7)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Listo") { KeyboardHelper.dismiss() }
+                        .fontWeight(.semibold)
                 }
             }
             .onAppear {

@@ -1,13 +1,41 @@
 import SwiftUI
+import UserNotifications
+import UIKit
+
+// MARK: - Delegado de Aplicación para Mostrar Banners de Notificación Incluso con la App Abierta
+
+final class ValoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        BcvNotificationManager.registerBackgroundTask()
+        return true
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
+    }
+}
+
+// MARK: - Helpers Globales para Ocultar el Teclado
+
+enum KeyboardHelper {
+    static func dismiss() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
 
 @main
 struct ValoApp: App {
+    @UIApplicationDelegateAdaptor(ValoAppDelegate.self) private var appDelegate
     @State private var store = ValoStore()
     @Environment(\.scenePhase) private var scenePhase
-
-    init() {
-        BcvNotificationManager.registerBackgroundTask()
-    }
 
     var body: some Scene {
         WindowGroup {
@@ -42,7 +70,6 @@ struct RootTabView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // TabView inferior estándar sin overrides opacos: activa Apple Liquid Glass en iOS 26+
             TabView(selection: $store.selectedTab) {
                 CalculatorTabView(store: store)
                     .tabItem {
@@ -61,6 +88,9 @@ struct RootTabView: View {
                         Label("Historial", systemImage: "chart.xyaxis.line")
                     }
                     .tag(MainTab.history)
+            }
+            .onChange(of: store.selectedTab) { _, _ in
+                KeyboardHelper.dismiss()
             }
 
             if let toast = store.toastMessage {
@@ -82,55 +112,85 @@ struct RootTabView: View {
         }
         .sheet(isPresented: $store.showQuickPagoMovilSheet) {
             QuickPagoMovilSheet(store: store)
+                .preferredColorScheme(store.preferredColorScheme)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $store.showSettingsSheet) {
             SettingsSheetView(store: store)
+                .preferredColorScheme(store.preferredColorScheme)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
     }
 }
 
-// MARK: - Componentes Visuales Reutilizables Estilo Apple
+// MARK: - Botones e Iconos Uniformes Nativos (Inmunes al Tintado de List)
 
-struct CompactRatesHeaderRow: View {
-    let store: ValoStore
+struct ValoPrimaryButton: View {
+    let title: String
+    let systemImage: String
+    var tint: Color = .blue
+    var isDisabled: Bool = false
+    let action: () -> Void
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                rateChip(label: "BCV", value: store.activeUsdRate, tint: .blue)
-                Divider().frame(height: 12)
-                rateChip(label: "EUR", value: store.activeEurRate, tint: .indigo)
-                Divider().frame(height: 12)
-                rateChip(label: "Prom", value: store.promedioRate, tint: .teal)
-                Divider().frame(height: 12)
-                rateChip(label: "USDT", value: store.snapshot.usdtP2p, tint: .green)
-
-                if store.dayMode == .nueva && store.snapshot.hayTasaNueva {
-                    Text("✨ Nueva")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.16), in: Capsule())
-                        .foregroundStyle(.orange)
-                }
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .padding(.horizontal, 12)
+            .background(
+                (isDisabled ? Color.gray.opacity(0.45) : tint).gradient,
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
     }
+}
 
-    private func rateChip(label: String, value: Double, tint: Color) -> some View {
-        HStack(spacing: 4) {
-            Text("\(label):")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-            Text(value > 0 ? ValoFormat.simple(value) : "--")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(tint)
+struct ValoSecondaryButton: View {
+    let title: String
+    let systemImage: String
+    var iconColor: Color = .blue
+    var isDestructive: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isDestructive ? .red : iconColor)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isDestructive ? .red : .primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, 10)
+            .background(
+                isDestructive ? Color.red.opacity(0.10) : Color(.tertiarySystemFill),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -156,14 +216,13 @@ struct SettingsSheetView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                Section("Pantalla") {
                     Picker("Apariencia", selection: $store.appearanceOverrideRaw) {
                         Text("Automática (iOS)").tag("system")
                         Text("Modo Claro").tag("light")
                         Text("Modo Oscuro").tag("dark")
                     }
-                } header: {
-                    Text("Pantalla")
+                    .pickerStyle(.segmented)
                 }
 
                 Section {
@@ -171,7 +230,7 @@ struct SettingsSheetView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Avisar nueva tasa del BCV")
-                                Text("Notificación en formato simple (Bs. XXX,XX)")
+                                Text("Notificación simple (Bs. XXX,XX)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -180,26 +239,27 @@ struct SettingsSheetView: View {
                         }
                     }
 
-                    Button {
+                    ValoPrimaryButton(
+                        title: "Probar notificación ahora",
+                        systemImage: "bell.and.waves.left.and.right.fill",
+                        tint: .blue
+                    ) {
                         Task {
                             let sent = await BcvNotificationManager.sendTestNotification(snapshot: store.snapshot)
-                            if sent {
-                                store.showToast("Notificación enviada (minimiza o mira arriba)")
-                            } else {
-                                store.showToast("Activa los permisos en Ajustes de iOS")
+                            if !sent {
+                                store.showToast("Activa los permisos de notificación en Ajustes de iOS")
                             }
                         }
-                    } label: {
-                        Label("Probar notificación de Tasa Nueva", systemImage: "paperplane.fill")
                     }
+                    .padding(.vertical, 4)
                 } header: {
-                    Text("Actualización en Segundo Plano")
+                    Text("Notificaciones del BCV")
                 } footer: {
-                    Text("iOS consulta periódicamente en segundo plano las publicaciones vespertinas del BCV y te envía un aviso cuando cambia la tasa del siguiente día hábil.")
+                    Text("iOS consulta periódicamente las publicaciones del BCV y muestra una alerta cuando se emite la tasa del siguiente día hábil.")
                 }
 
                 Section("Acerca de Valo") {
-                    LabeledContent("Versión", value: "v1.9.1 (SwiftUI Nativo)")
+                    LabeledContent("Versión", value: "v1.9.0 (Alpha SwiftUI)")
                     LabeledContent("Desarrollado por", value: "Carlitos :p")
                     if let url = URL(string: "https://github.com/carlettocoding/valo-ios") {
                         Link(destination: url) {
@@ -214,6 +274,7 @@ struct SettingsSheetView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .listStyle(.insetGrouped)
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

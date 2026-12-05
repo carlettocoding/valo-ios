@@ -7,10 +7,6 @@ struct ToolsTabView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    CompactRatesHeaderRow(store: store)
-                }
-
                 Section("Cobros y Pagos") {
                     NavigationLink {
                         PagoMovilToolView(store: store)
@@ -218,10 +214,19 @@ struct PriceComparatorToolView: View {
                     LabeledContent("Punto de equilibrio", value: breakevenText)
                 }
             }
+            .onTapGesture { KeyboardHelper.dismiss() }
         }
         .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Comparador")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Listo") { KeyboardHelper.dismiss() }
+                    .fontWeight(.semibold)
+            }
+        }
     }
 }
 
@@ -264,7 +269,7 @@ struct MixedChangeToolView: View {
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: rateMode) { _, _ in
-                    if billUsd > 0 && rate > 0 {
+                    if billUsd > 0 && activeRate > 0 {
                         totalBsText = ValoFormat.bankAmount(billUsd * activeRate)
                     }
                 }
@@ -315,12 +320,12 @@ struct MixedChangeToolView: View {
                 HStack(spacing: 8) {
                     ForEach([5, 10, 20, 50, 100], id: \.self) { bill in
                         Button("$\(bill)") {
+                            KeyboardHelper.dismiss()
                             receivedUsdText = "\(bill)"
                             store.triggerHaptic(.light)
                         }
                         .font(.caption.weight(.bold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 32)
                         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
                         .buttonStyle(.plain)
                     }
@@ -363,12 +368,12 @@ struct MixedChangeToolView: View {
                     HStack(spacing: 8) {
                         ForEach([0, 1, 5, 10, 20], id: \.self) { cash in
                             Button("$\(cash)") {
+                                KeyboardHelper.dismiss()
                                 giveCashUsdText = "\(cash)"
                                 store.triggerHaptic(.light)
                             }
                             .font(.caption.weight(.bold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, minHeight: 32)
                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
                             .buttonStyle(.plain)
                         }
@@ -388,29 +393,36 @@ struct MixedChangeToolView: View {
                             .foregroundStyle(.blue)
                     }
 
-                    Button {
-                        guard remainderBs > 0 else { return }
+                    ValoPrimaryButton(
+                        title: "Copiar monto Bs (\(ValoFormat.bankAmount(remainderBs)))",
+                        systemImage: "doc.on.clipboard",
+                        isDisabled: remainderBs <= 0
+                    ) {
+                        KeyboardHelper.dismiss()
                         let str = ValoFormat.bankAmount(remainderBs)
                         UIPasteboard.general.string = str
                         store.triggerSuccessHaptic()
                         store.showToast("Monto \(str) copiado para Pago Móvil")
-                    } label: {
-                        Label("Copiar monto Bs (\(ValoFormat.bankAmount(remainderBs)))", systemImage: "doc.on.clipboard")
-                            .font(.subheadline.weight(.bold))
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(remainderBs <= 0)
+                    .padding(.vertical, 4)
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Vuelto Mixto")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Listo") { KeyboardHelper.dismiss() }
+                    .fontWeight(.semibold)
+            }
+        }
     }
 }
 
-// MARK: - Herramienta 4: Lista de Compras y Presupuesto
+// MARK: - Herramienta 4: Lista de Compras y Presupuesto (100% Index-Safe por ID)
 
 struct ShoppingListToolView: View {
     @Bindable var store: ValoStore
@@ -515,13 +527,15 @@ struct ShoppingListToolView: View {
 
                 Stepper("Cantidad: \(itemQty)", value: $itemQty, in: 1...999)
 
-                Button {
+                ValoPrimaryButton(
+                    title: "Agregar a la lista",
+                    systemImage: "plus.circle.fill",
+                    isDisabled: MathEvaluator.evaluate(itemPriceText) <= 0
+                ) {
+                    KeyboardHelper.dismiss()
                     addItem()
-                } label: {
-                    Label("Agregar a la lista", systemImage: "plus.circle.fill")
-                        .fontWeight(.bold)
                 }
-                .disabled(MathEvaluator.evaluate(itemPriceText) <= 0)
+                .padding(.vertical, 2)
             }
 
             Section("Artículos (\(store.shopping.items.count))") {
@@ -530,15 +544,15 @@ struct ShoppingListToolView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(Array(store.shopping.items.enumerated()), id: \.element.id) { index, item in
+                    ForEach(store.shopping.items) { item in
                         let q = Double(max(1, item.qty))
                         let subDiv = item.currency == .bs ? (listRate > 0 ? (item.price * q) / listRate : 0) : (item.price * q)
                         let subBs = item.currency == .bs ? (item.price * q) : (item.price * q * listRate)
+                        let displayTitle = item.name.isEmpty ? "Producto" : item.name
 
                         HStack(spacing: 10) {
                             Button {
-                                store.shopping.items[index].done.toggle()
-                                store.persistShopping()
+                                toggleItemDone(id: item.id)
                             } label: {
                                 Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(item.done ? .green : .secondary)
@@ -547,7 +561,7 @@ struct ShoppingListToolView: View {
                             .buttonStyle(.plain)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name.isEmpty ? "Artículo #\(index + 1)" : item.name)
+                                Text(displayTitle)
                                     .font(.subheadline.weight(.semibold))
                                     .strikethrough(item.done)
                                 Text("x\(item.qty) • \(symbol)\(ValoFormat.simple(subDiv)) • \(ValoFormat.bs(subBs, maxDecimals: 2))")
@@ -557,35 +571,75 @@ struct ShoppingListToolView: View {
 
                             Spacer()
 
-                            Stepper("", value: Binding(
-                                get: { store.shopping.items[index].qty },
-                                set: { store.shopping.items[index].qty = $0; store.persistShopping() }
-                            ), in: 1...999)
-                            .labelsHidden()
+                            // Controles seguros por ID (sin indexación directa que pueda crashear al vaciar)
+                            HStack(spacing: 6) {
+                                Button {
+                                    adjustItemQty(id: item.id, delta: -1)
+                                } label: {
+                                    Image(systemName: "minus")
+                                        .font(.caption.weight(.bold))
+                                        .frame(width: 28, height: 28)
+                                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 7))
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    adjustItemQty(id: item.id, delta: 1)
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.caption.weight(.bold))
+                                        .frame(width: 28, height: 28)
+                                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 7))
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    deleteItem(id: item.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.red)
+                                        .frame(width: 28, height: 28)
+                                        .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                    }
-                    .onDelete { offsets in
-                        store.shopping.items.remove(atOffsets: offsets)
-                        store.persistShopping()
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                deleteItem(id: item.id)
+                            } label: {
+                                Label("Eliminar", systemImage: "trash")
+                            }
+                        }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Compras")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !store.shopping.items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Vaciar", role: .destructive) {
-                        store.shopping.items.removeAll()
-                        store.persistShopping()
+                        KeyboardHelper.dismiss()
+                        withAnimation(.snappy) {
+                            store.shopping.items = []
+                            store.persistShopping()
+                        }
                     }
                 }
             }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Listo") { KeyboardHelper.dismiss() }
+                    .fontWeight(.semibold)
+            }
         }
         .safeAreaInset(edge: .bottom) {
-            HStack {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Total: \(symbol)\(ValoFormat.simple(currentTotals.divisa))")
                         .font(.caption.weight(.semibold))
@@ -594,21 +648,21 @@ struct ShoppingListToolView: View {
                         .font(.title3.weight(.heavy).monospacedDigit())
                 }
                 Spacer()
-                Button {
-                    guard currentTotals.bs > 0 else { return }
+                ValoPrimaryButton(
+                    title: "Copiar Bs",
+                    systemImage: "doc.on.clipboard",
+                    isDisabled: currentTotals.bs <= 0
+                ) {
+                    KeyboardHelper.dismiss()
                     let str = ValoFormat.bankAmount(currentTotals.bs)
                     UIPasteboard.general.string = str
                     store.triggerSuccessHaptic()
                     store.showToast("Total \(str) copiado")
-                } label: {
-                    Label("Copiar Bs", systemImage: "doc.on.clipboard")
-                        .font(.subheadline.weight(.bold))
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(currentTotals.bs <= 0)
+                .frame(maxWidth: 155)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .background(.regularMaterial)
         }
     }
@@ -616,24 +670,58 @@ struct ShoppingListToolView: View {
     private func addItem() {
         let p = MathEvaluator.evaluate(itemPriceText)
         guard p > 0 else { return }
+        let autoIndex = store.shopping.items.count + 1
+        let trimmedName = itemName.trimmingCharacters(in: .whitespacesAndNewlines)
         let newItem = ShoppingItem(
             id: UUID().uuidString,
-            name: itemName.trimmingCharacters(in: .whitespacesAndNewlines),
+            name: trimmedName.isEmpty ? "Artículo #\(autoIndex)" : trimmedName,
             price: p,
             currency: itemCurrency,
             qty: itemQty,
             done: false
         )
-        store.shopping.items.append(newItem)
-        store.persistShopping()
+        withAnimation(.snappy) {
+            store.shopping.items.append(newItem)
+            store.persistShopping()
+        }
         itemName = ""
         itemPriceText = ""
         itemQty = 1
         store.triggerHaptic(.light)
     }
+
+    private func toggleItemDone(id: String) {
+        guard let idx = store.shopping.items.firstIndex(where: { $0.id == id }) else { return }
+        store.shopping.items[idx].done.toggle()
+        store.persistShopping()
+    }
+
+    private func adjustItemQty(id: String, delta: Int) {
+        guard let idx = store.shopping.items.firstIndex(where: { $0.id == id }) else { return }
+        let next = store.shopping.items[idx].qty + delta
+        if next >= 1 && next <= 999 {
+            store.shopping.items[idx].qty = next
+            store.persistShopping()
+            store.triggerHaptic(.light)
+        }
+    }
+
+    private func deleteItem(id: String) {
+        withAnimation(.snappy) {
+            store.shopping.items.removeAll { $0.id == id }
+            store.persistShopping()
+        }
+    }
 }
 
-// MARK: - Herramienta 5: Proyección Cambiaria e Inflación con Swift Charts
+// MARK: - Herramienta 5: Proyección Cambiaria e Inflación (Tasa Base Real, Sin Auto-Multiplicación)
+
+enum ProjectionBaseCurrency: String, CaseIterable, Identifiable {
+    case dolarBcv = "Dólar BCV"
+    case euroBcv = "Euro BCV"
+    case usdt = "USDT P2P"
+    var id: String { rawValue }
+}
 
 enum ProjectionPace: String, CaseIterable, Identifiable {
     case trend = "BCV Real"
@@ -652,11 +740,23 @@ struct ProjectionChartItem: Identifiable {
 
 struct ProjectionToolView: View {
     @Bindable var store: ValoStore
+    @State private var baseCurrency: ProjectionBaseCurrency = .dolarBcv
     @State private var horizonDays: Int = 30
     @State private var pace: ProjectionPace = .trend
     @State private var baselineDays: Int = 30
     @State private var customPctText: String = "5,0"
     @State private var historySeries: [HistoricalPoint] = []
+
+    private var realBaseRate: Double {
+        switch baseCurrency {
+        case .dolarBcv:
+            return store.activeUsdRate > 0 ? store.activeUsdRate : 1.0
+        case .euroBcv:
+            return store.activeEurRate > 0 ? store.activeEurRate : max(store.activeUsdRate, 1.0)
+        case .usdt:
+            return store.snapshot.usdtP2p > 0 ? store.snapshot.usdtP2p : max(store.activeUsdRate, 1.0)
+        }
+    }
 
     private var realMonthlyPacePct: Double {
         guard historySeries.count >= 2 else { return 3.5 }
@@ -681,7 +781,8 @@ struct ProjectionToolView: View {
     }
 
     var body: some View {
-        let baseRate = store.effectiveConverterRate > 0 ? store.effectiveConverterRate : max(store.activeUsdRate, 1)
+        // Parte siempre de la tasa real oficial o P2P, jamás de customRate simulada
+        let baseRate = realBaseRate
         let factor = pow(1.0 + (monthlyPctUsed / 100.0), Double(horizonDays) / 30.0)
         let projectedRate = baseRate * factor
         let varPct = (factor - 1.0) * 100.0
@@ -689,7 +790,14 @@ struct ProjectionToolView: View {
         let refDivisa = max(MathEvaluator.evaluate(store.divisaInput), 100.0)
 
         List {
-            Section("Horizonte y Escenario") {
+            Section("Moneda Base y Escenario") {
+                Picker("Referencia Base", selection: $baseCurrency) {
+                    ForEach(ProjectionBaseCurrency.allCases) { bc in
+                        Text(bc.rawValue).tag(bc)
+                    }
+                }
+                .pickerStyle(.segmented)
+
                 Picker("Plazo", selection: $horizonDays) {
                     Text("7D").tag(7)
                     Text("15D").tag(15)
@@ -730,11 +838,14 @@ struct ProjectionToolView: View {
             Section("Estimación al Vencimiento (+\(horizonDays) días)") {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Tasa Proyectada")
+                        Text("Tasa Proyectada (\(baseCurrency.rawValue))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(ValoFormat.bs(projectedRate, maxDecimals: 2))
                             .font(.title2.weight(.heavy).monospacedDigit())
+                        Text("Base hoy: \(ValoFormat.bs(baseRate, maxDecimals: 2))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
@@ -750,12 +861,19 @@ struct ProjectionToolView: View {
                     }
                 }
 
-                LabeledContent("Hoy (\(ValoFormat.simple(refDivisa)) USD)", value: ValoFormat.bs(refDivisa * baseRate, maxDecimals: 2))
+                LabeledContent("Hoy (\(ValoFormat.simple(refDivisa)))", value: ValoFormat.bs(refDivisa * baseRate, maxDecimals: 2))
                 LabeledContent("En \(horizonDays) días", value: ValoFormat.bs(refDivisa * projectedRate, maxDecimals: 2))
             }
 
             Section("Curva Histórica + Proyección") {
                 let items = buildChartItems(baseRate: baseRate, factor: factor)
+                let values = items.map(\.value)
+                let minV = values.min() ?? 0
+                let maxV = values.max() ?? 100
+                let pad = max((maxV - minV) * 0.14, minV * 0.005)
+                let yMin = max(0, minV - pad)
+                let yMax = maxV + pad
+
                 Chart(items) { pt in
                     if pt.isProjected {
                         LineMark(
@@ -775,28 +893,39 @@ struct ProjectionToolView: View {
                         .lineStyle(StrokeStyle(lineWidth: 2.5))
                     }
                 }
-                .chartYScale(domain: .automatic(includesZero: false))
+                .chartYScale(domain: yMin...yMax)
+                .clipped()
                 .frame(height: 200)
                 .padding(.vertical, 6)
 
-                Button {
+                ValoPrimaryButton(
+                    title: "Simular esta tasa en la Calculadora",
+                    systemImage: "sparkles",
+                    tint: .blue
+                ) {
+                    KeyboardHelper.dismiss()
                     store.activeOption = .propia
                     store.onCustomRateEdited(ValoFormat.bankAmount(projectedRate))
                     store.selectedTab = .calculator
-                    store.showToast("Tasa proyectada cargada en Calculadora")
-                } label: {
-                    Label("Simular esta tasa en la Calculadora", systemImage: "sparkles")
-                        .font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity)
+                    store.showToast("Tasa proyectada (\(ValoFormat.simple(projectedRate))) cargada")
                 }
-                .buttonStyle(.borderedProminent)
+                .padding(.vertical, 4)
             }
         }
         .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Proyección")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            historySeries = await store.loadHistorySeries(.dolarBcv)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Listo") { KeyboardHelper.dismiss() }
+                    .fontWeight(.semibold)
+            }
+        }
+        .task(id: baseCurrency) {
+            let src: HistorySource = (baseCurrency == .euroBcv) ? .euroBcv : (baseCurrency == .usdt ? .paralelo : .dolarBcv)
+            historySeries = await store.loadHistorySeries(src)
         }
     }
 
@@ -817,7 +946,7 @@ struct ProjectionToolView: View {
         }
 
         let anchorDate = result.last?.date ?? now
-        let anchorValue = result.last?.value ?? baseRate
+        let anchorValue = baseRate
         result.append(ProjectionChartItem(date: anchorDate, value: anchorValue, isProjected: true))
 
         for step in 1...5 {

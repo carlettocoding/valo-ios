@@ -80,7 +80,6 @@ struct HistoryTabView: View {
         NavigationStack {
             List {
                 Section {
-                    CompactRatesHeaderRow(store: store)
                     Picker("Sección", selection: $subTab) {
                         ForEach(HistorySubTab.allCases) { tab in
                             Text(tab.rawValue).tag(tab)
@@ -173,12 +172,26 @@ struct HistoryTabView: View {
                 let lastVal = filteredPoints.last!.value
                 let varPct = ((lastVal - firstVal) / firstVal) * 100.0
 
-                // Encabezado interactivo estilo Apple Bolsa (Stocks)
+                // Cálculo estricto del dominio Y dinámico para apreciar con nitidez las diferencias día a día
+                let rawValues = filteredPoints.map(\.value)
+                let minV = rawValues.min() ?? firstVal
+                let maxV = rawValues.max() ?? lastVal
+                let span = max(maxV - minV, minV * 0.008)
+                let yMin = max(0, minV - span * 0.15)
+                let yMax = maxV + span * 0.15
+
                 VStack(alignment: .leading, spacing: 4) {
                     if let activePt = selectedPoint {
                         let df = DateFormatter()
                         let _ = (df.dateFormat = "dd/MM/yyyy")
-                        Text("Fecha seleccionada: \(df.string(from: activePt.date))")
+                        let idx = filteredPoints.firstIndex(where: { $0.id == activePt.id }) ?? 0
+                        let dailyDelta: String = {
+                            guard idx > 0 else { return "" }
+                            let prev = filteredPoints[idx - 1].value
+                            let dPct = ((activePt.value - prev) / prev) * 100.0
+                            return " (\(dPct >= 0 ? "+" : "")\(String(format: "%.2f", dPct))% diario)"
+                        }()
+                        Text("Fecha: \(df.string(from: activePt.date))\(dailyDelta)")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Text(ValoFormat.bs(activePt.value))
@@ -210,11 +223,12 @@ struct HistoryTabView: View {
                 Chart(filteredPoints) { pt in
                     AreaMark(
                         x: .value("Fecha", pt.date),
-                        y: .value("Bs", pt.value)
+                        yStart: .value("Base", yMin),
+                        yEnd: .value("Bs", pt.value)
                     )
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [Color.blue.opacity(0.26), Color.blue.opacity(0.01)],
+                            colors: [Color.blue.opacity(0.28), Color.blue.opacity(0.01)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -225,7 +239,7 @@ struct HistoryTabView: View {
                         y: .value("Bs", pt.value)
                     )
                     .foregroundStyle(.blue)
-                    .lineStyle(StrokeStyle(lineWidth: 2.3))
+                    .lineStyle(StrokeStyle(lineWidth: 2.4))
 
                     if let sel = selectedPoint, sel.id == pt.id {
                         RuleMark(x: .value("Día", sel.date))
@@ -239,10 +253,11 @@ struct HistoryTabView: View {
                         .symbolSize(60)
                     }
                 }
-                .chartYScale(domain: .automatic(includesZero: false))
+                .chartYScale(domain: yMin...yMax)
+                .clipped()
                 .chartXSelection(value: $selectedChartDate)
                 .sensoryFeedback(.selection, trigger: selectedPoint?.id)
-                .frame(height: 210)
+                .frame(height: 220)
                 .padding(.vertical, 6)
             }
         }
@@ -259,7 +274,7 @@ struct HistoryTabView: View {
                 )
             } else {
                 ForEach(store.calcHistory) { item in
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(item.option.shortTitle)
                                 .font(.caption2.weight(.bold))
@@ -285,25 +300,18 @@ struct HistoryTabView: View {
                                 .foregroundStyle(.green)
                         }
 
+                        // Dos botones simétricos 50/50 de ancho fijo e iconos perfectamente visibles
                         HStack(spacing: 10) {
-                            Button {
+                            ValoSecondaryButton(title: "Copiar Bs", systemImage: "doc.on.clipboard") {
                                 let bankStr = ValoFormat.bankAmount(item.bsTotal)
                                 UIPasteboard.general.string = bankStr
                                 store.triggerSuccessHaptic()
                                 store.showToast("Copiado: \(bankStr)")
-                            } label: {
-                                Label("Copiar \(ValoFormat.bankAmount(item.bsTotal))", systemImage: "number")
-                                    .font(.caption.weight(.semibold))
                             }
-                            .buttonStyle(.bordered)
 
-                            Button {
+                            ValoPrimaryButton(title: "Cargar", systemImage: "arrow.uturn.backward") {
                                 store.reloadHistoryItem(item)
-                            } label: {
-                                Label("Cargar en Calculadora", systemImage: "arrow.uturn.backward")
-                                    .font(.caption.weight(.bold))
                             }
-                            .buttonStyle(.borderedProminent)
                         }
                     }
                     .padding(.vertical, 4)

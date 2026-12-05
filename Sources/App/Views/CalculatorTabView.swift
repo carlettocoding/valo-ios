@@ -14,72 +14,87 @@ struct CalculatorTabView: View {
     var body: some View {
         NavigationStack {
             List {
-                // 1. Panel de Tasas Estilo Apple Bolsa (Stocks)
+                // 1. Módulo Unificado de Cotizaciones en Vivo (Cohesivo y con identidad cromática por divisa)
                 Section {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        stockRateTile(
-                            title: "Dólar BCV",
-                            icon: "dollarsign.circle.fill",
-                            tint: .blue,
-                            value: store.activeUsdRate
-                        )
-                        stockRateTile(
-                            title: "Euro BCV",
-                            icon: "eurosign.circle.fill",
-                            tint: .indigo,
-                            value: store.activeEurRate
-                        )
-                        stockRateTile(
-                            title: "Promedio",
-                            icon: "scalemass.fill",
-                            tint: .teal,
-                            value: store.promedioRate
-                        )
-                        stockRateTile(
-                            title: "USDT P2P",
-                            icon: "bitcoinsign.circle.fill",
-                            tint: .green,
-                            value: store.snapshot.usdtP2p
-                        )
-                    }
-                    .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
-                    .listRowBackground(Color.clear)
+                    VStack(spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            stockRateTile(
+                                title: "Dólar BCV",
+                                icon: "dollarsign.circle.fill",
+                                tint: .blue,
+                                value: store.activeUsdRate
+                            )
+                            stockRateTile(
+                                title: "Euro BCV",
+                                icon: "eurosign.circle.fill",
+                                tint: .indigo,
+                                value: store.activeEurRate
+                            )
+                            stockRateTile(
+                                title: "Promedio",
+                                icon: "scalemass.fill",
+                                tint: .teal,
+                                value: store.promedioRate
+                            )
+                            stockRateTile(
+                                title: "USDT P2P",
+                                icon: "bitcoinsign.circle.fill",
+                                tint: .green,
+                                value: store.snapshot.usdtP2p
+                            )
+                        }
 
-                    if store.activeUsdRate > 0 && store.snapshot.usdtP2p > 0 {
-                        spreadRow(
-                            label: "Brecha USD BCV vs USDT",
-                            official: store.activeUsdRate,
-                            market: store.snapshot.usdtP2p
-                        )
-                    }
+                        if (store.activeUsdRate > 0 && store.snapshot.usdtP2p > 0) ||
+                           (store.activeEurRate > 0 && store.snapshot.usdtP2p > 0) {
+                            Divider()
 
-                    if store.activeEurRate > 0 && store.snapshot.usdtP2p > 0 {
-                        spreadRow(
-                            label: "Brecha EUR BCV vs USDT",
-                            official: store.activeEurRate,
-                            market: store.snapshot.usdtP2p
-                        )
-                    }
+                            VStack(spacing: 8) {
+                                if store.activeUsdRate > 0 && store.snapshot.usdtP2p > 0 {
+                                    spreadRow(
+                                        label: "USD BCV vs USDT",
+                                        official: store.activeUsdRate,
+                                        market: store.snapshot.usdtP2p,
+                                        accent: .blue
+                                    )
+                                }
 
-                    if store.snapshot.hayTasaNueva && store.snapshot.tasaNuevaUsd > 0 {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Image(systemName: "sparkles")
-                                    .foregroundStyle(.orange)
-                                Text("Nueva tasa BCV emitida (\(store.snapshot.tasaNuevaFechaTexto))")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.orange)
-                            }
-                            Picker("Vigencia", selection: $store.dayMode) {
-                                Text("📅 Hoy (\(ValoFormat.simple(store.snapshot.bcvUsd)))").tag(RateDayMode.hoy)
-                                Text("✨ Nueva (\(ValoFormat.simple(store.snapshot.tasaNuevaUsd)))").tag(RateDayMode.nueva)
-                            }
-                            .pickerStyle(.segmented)
-                            .onChange(of: store.dayMode) { _, _ in
-                                store.recalculateConverter()
+                                if store.activeEurRate > 0 && store.snapshot.usdtP2p > 0 {
+                                    spreadRow(
+                                        label: "EUR BCV vs USDT",
+                                        official: store.activeEurRate,
+                                        market: store.snapshot.usdtP2p,
+                                        accent: .indigo
+                                    )
+                                }
                             }
                         }
-                        .padding(.vertical, 4)
+
+                        if store.snapshot.hayTasaNueva && store.snapshot.tasaNuevaUsd > 0 {
+                            Divider()
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "sparkles")
+                                        .foregroundStyle(.orange)
+                                    Text("Nueva tasa BCV (\(store.snapshot.tasaNuevaFechaTexto))")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.orange)
+                                }
+                                Picker("Vigencia", selection: $store.dayMode) {
+                                    Text("📅 Hoy (\(ValoFormat.simple(store.snapshot.bcvUsd)))").tag(RateDayMode.hoy)
+                                    Text("✨ Nueva (\(ValoFormat.simple(store.snapshot.tasaNuevaUsd)))").tag(RateDayMode.nueva)
+                                }
+                                .pickerStyle(.segmented)
+                                .onChange(of: store.dayMode) { _, _ in
+                                    store.recalculateConverter()
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        focusedField = nil
+                        KeyboardHelper.dismiss()
                     }
                 } header: {
                     HStack(spacing: 6) {
@@ -95,7 +110,6 @@ struct CalculatorTabView: View {
 
                 // 2. Selector de Tasa y Entradas Bidireccionales
                 Section {
-                    // Selector de las 5 tasas
                     VStack(spacing: 8) {
                         HStack(spacing: 6) {
                             ForEach([RateOption.dolar, .euro, .usdt]) { opt in
@@ -129,9 +143,9 @@ struct CalculatorTabView: View {
                         }
                     }
 
-                    // Campo Divisa
+                    // Campos Divisa ⇄ Bolívares
                     HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(store.activeOption.inputLabel)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -152,8 +166,12 @@ struct CalculatorTabView: View {
                         Image(systemName: "arrow.left.arrow.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
+                            .onTapGesture {
+                                focusedField = nil
+                                KeyboardHelper.dismiss()
+                            }
 
-                        VStack(alignment: .trailing, spacing: 2) {
+                        VStack(alignment: .trailing, spacing: 3) {
                             Text("Bolívares (Bs)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -178,21 +196,21 @@ struct CalculatorTabView: View {
                     HStack(spacing: 8) {
                         ForEach([10, 20, 50, 100, 200], id: \.self) { amt in
                             Button {
+                                focusedField = nil
+                                KeyboardHelper.dismiss()
                                 store.onDivisaEdited("\(amt)")
                                 store.triggerHaptic(.light)
                             } label: {
                                 Text("\(store.activeOption.symbol)\(amt)")
-                                    .font(.caption.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 7)
-                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .font(.caption.weight(.bold))
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                     .padding(.vertical, 2)
 
-                    // Fecha Histórica Opcional
                     if store.activeOption == .dolar || store.activeOption == .euro || store.activeOption == .usdt {
                         DisclosureGroup("Consultar tasa de otra fecha", isExpanded: $showHistoricalPicker) {
                             DatePicker(
@@ -228,7 +246,7 @@ struct CalculatorTabView: View {
                     Text("Tasa aplicada: \(store.effectiveConverterRate > 0 ? ValoFormat.bs(store.effectiveConverterRate) : "Sin conexión")")
                 }
 
-                // 3. Resultado Principal y Acciones Rápidas
+                // 3. Resultado Principal y Botones Amplios con Contraste Garantizado
                 Section("Resultado") {
                     VStack(spacing: 14) {
                         VStack(spacing: 4) {
@@ -243,52 +261,53 @@ struct CalculatorTabView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.top, 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            focusedField = nil
+                            KeyboardHelper.dismiss()
+                        }
 
                         HStack(spacing: 10) {
-                            Button {
+                            ValoSecondaryButton(title: "Copiar número", systemImage: "number") {
+                                focusedField = nil
+                                KeyboardHelper.dismiss()
                                 store.copyConverterNumber()
-                            } label: {
-                                Label("Copiar número", systemImage: "number")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
 
-                            Button {
+                            ValoSecondaryButton(title: "Copiar detalle", systemImage: "doc.on.doc") {
+                                focusedField = nil
+                                KeyboardHelper.dismiss()
                                 store.copyConverterDetail()
-                            } label: {
-                                Label("Copiar detalle", systemImage: "doc.on.doc")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
                         }
 
-                        Button {
+                        ValoPrimaryButton(
+                            title: "Datos de Pago Móvil / Cobrar",
+                            systemImage: "iphone.gen3.radiowaves.left.and.right",
+                            tint: .blue
+                        ) {
                             focusedField = nil
+                            KeyboardHelper.dismiss()
                             store.showQuickPagoMovilSheet = true
-                        } label: {
-                            Label("Datos de Pago Móvil / Cobrar", systemImage: "iphone.gen3.radiowaves.left.and.right")
-                                .font(.subheadline.weight(.bold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 4)
                         }
-                        .buttonStyle(.borderedProminent)
 
                         if !store.divisaInput.isEmpty || !store.bsInput.isEmpty {
-                            Button(role: .destructive) {
+                            ValoSecondaryButton(
+                                title: "Limpiar campos",
+                                systemImage: "trash",
+                                isDestructive: true
+                            ) {
+                                focusedField = nil
+                                KeyboardHelper.dismiss()
                                 store.clearConverter()
-                            } label: {
-                                Label("Limpiar campos", systemImage: "trash")
-                                    .font(.caption.weight(.semibold))
                             }
-                            .buttonStyle(.borderless)
                         }
                     }
                     .padding(.vertical, 6)
                 }
             }
             .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Valo")
             .refreshable {
                 await store.refreshRates()
@@ -296,6 +315,8 @@ struct CalculatorTabView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
+                        focusedField = nil
+                        KeyboardHelper.dismiss()
                         store.showSettingsSheet = true
                     } label: {
                         Image(systemName: "gearshape")
@@ -305,6 +326,8 @@ struct CalculatorTabView: View {
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
+                        focusedField = nil
+                        KeyboardHelper.dismiss()
                         Task { await store.refreshRates() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
@@ -318,7 +341,6 @@ struct CalculatorTabView: View {
                     }
                 }
 
-                // Barra de Operadores Matemáticos Pegada sobre el Teclado Numérico Nativo de iOS
                 ToolbarItemGroup(placement: .keyboard) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -338,7 +360,7 @@ struct CalculatorTabView: View {
                             .font(.headline.weight(.bold))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 5)
-                            .background(Color.accentColor.opacity(0.2), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .background(Color.blue.opacity(0.2), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         }
                     }
 
@@ -347,6 +369,7 @@ struct CalculatorTabView: View {
                     Button("Listo") {
                         evaluateActiveField()
                         focusedField = nil
+                        KeyboardHelper.dismiss()
                     }
                     .fontWeight(.semibold)
                 }
@@ -369,30 +392,35 @@ struct CalculatorTabView: View {
             }
             Text(value > 0 ? ValoFormat.bs(value) : "Cargando...")
                 .font(.system(.headline, design: .rounded, weight: .bold).monospacedDigit())
+                .foregroundStyle(.primary)
                 .minimumScaleFactor(0.72)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
-        .padding(.vertical, 13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 12)
+        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(tint.opacity(0.22), lineWidth: 1)
+        )
     }
 
-    private func spreadRow(label: String, official: Double, market: Double) -> some View {
+    private func spreadRow(label: String, official: Double, market: Double, accent: Color) -> some View {
         let diff = market - official
         let pct = (diff / official) * 100.0
         let sign = diff >= 0 ? "+" : "−"
-        let badgeColor: Color = diff >= 0 ? .blue : .red
+        let badgeColor: Color = diff >= 0 ? accent : .red
 
         return HStack {
             Text(label)
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             Spacer()
             Text("\(sign)Bs \(ValoFormat.simple(abs(diff))) (\(diff >= 0 ? "+" : "")\(String(format: "%.2f", pct))%)")
                 .font(.caption.weight(.bold).monospacedDigit())
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
                 .background(badgeColor.opacity(0.14), in: Capsule())
                 .foregroundStyle(badgeColor)
         }
@@ -401,6 +429,8 @@ struct CalculatorTabView: View {
     private func rateOptionPill(_ opt: RateOption) -> some View {
         let isSelected = store.activeOption == opt
         return Button {
+            focusedField = nil
+            KeyboardHelper.dismiss()
             withAnimation(.snappy) {
                 store.clearHistoricalRate()
                 store.activeOption = opt
@@ -411,23 +441,23 @@ struct CalculatorTabView: View {
             HStack(spacing: 5) {
                 Image(systemName: opt.sfSymbol)
                     .font(.caption)
+                    .foregroundStyle(isSelected ? .white : .blue)
                 Text(opt.shortTitle)
                     .font(.subheadline.weight(isSelected ? .bold : .medium))
+                    .foregroundStyle(isSelected ? .white : .primary)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 38)
             .background(
-                isSelected ? Color.accentColor : Color(.tertiarySystemFill),
+                isSelected ? Color.blue : Color(.tertiarySystemFill),
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
-            .foregroundStyle(isSelected ? .white : .primary)
         }
         .buttonStyle(.plain)
     }
 
     private func appendOperator(_ op: String) {
-        let spaced = "()+".contains(op) || op == ")" || op == "(" ? op : " \(op) "
+        let spaced = (op == "(" || op == ")") ? op : " \(op) "
         switch focusedField {
         case .bs:
             store.onBsEdited(store.bsInput + spaced)

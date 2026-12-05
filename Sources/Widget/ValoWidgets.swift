@@ -214,15 +214,23 @@ struct ValoRatesWidgetView: View {
                 miniRateCell(title: "USDT P2P", value: entry.snapshot.usdtP2p, tint: .green)
             }
 
+            let vals = entry.history30d.map(\.value)
+            let minV = vals.min() ?? 0
+            let maxV = vals.max() ?? 100
+            let span = max(maxV - minV, minV * 0.008)
+            let yMin = max(0, minV - span * 0.15)
+            let yMax = maxV + span * 0.15
+
             Chart(entry.history30d) { pt in
-                AreaMark(x: .value("Día", pt.date), y: .value("Bs", pt.value))
+                AreaMark(x: .value("Día", pt.date), yStart: .value("Base", yMin), yEnd: .value("Bs", pt.value))
                     .foregroundStyle(LinearGradient(colors: [.blue.opacity(0.25), .clear], startPoint: .top, endPoint: .bottom))
                 LineMark(x: .value("Día", pt.date), y: .value("Bs", pt.value))
                     .foregroundStyle(.blue)
                     .lineStyle(StrokeStyle(lineWidth: 2))
             }
             .chartXAxis(.hidden)
-            .chartYScale(domain: .automatic(includesZero: false))
+            .chartYScale(domain: yMin...yMax)
+            .clipped()
             .frame(maxHeight: .infinity)
 
             Divider()
