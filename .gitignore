@@ -1,0 +1,10 @@
+# Xcode & Build Artifacts
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+build/
+Payload/
+*.ipa
+*.xcarchive
+.DS_Store
+xcuserdata/
