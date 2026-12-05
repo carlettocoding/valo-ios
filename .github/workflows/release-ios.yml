@@ -70,6 +70,8 @@ jobs:
 
       - name: Package Valo-iOS-Lite.ipa
         run: |
+          echo "Verifying UILaunchScreen in compiled Info.plist (Full-screen native resolution):"
+          plutil -p build/lite/Build/Products/Release-iphoneos/Valo.app/Info.plist | grep -E "UILaunchScreen|BGTaskScheduler"
           rm -rf Payload
           mkdir -p Payload
           cp -R build/lite/Build/Products/Release-iphoneos/Valo.app Payload/

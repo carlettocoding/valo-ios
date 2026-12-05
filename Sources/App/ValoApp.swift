@@ -199,7 +199,7 @@ struct SettingsSheetView: View {
                 }
 
                 Section("Acerca de Valo") {
-                    LabeledContent("Versión", value: "v1.9.0 (SwiftUI Nativo)")
+                    LabeledContent("Versión", value: "v1.9.1 (SwiftUI Nativo)")
                     LabeledContent("Desarrollado por", value: "Carlitos :p")
                     if let url = URL(string: "https://github.com/carlettocoding/valo-ios") {
                         Link(destination: url) {

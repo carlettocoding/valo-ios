@@ -6,8 +6,8 @@ options:
   defaultConfig: Release
 settings:
   base:
-    MARKETING_VERSION: "1.9.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.9.1"
+    CURRENT_PROJECT_VERSION: "2"
     SWIFT_VERSION: "5.9"
     TARGETED_DEVICE_FAMILY: "1,2"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -26,10 +26,9 @@ targets:
       - path: Sources/Shared
       - path: Sources/App
       - path: Resources
-    info:
-      path: Config/App-Info.plist
     settings:
       base:
+        INFOPLIST_FILE: Config/App-Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.carlitos.valoMobile
         PRODUCT_NAME: Valo
     dependencies:
@@ -43,10 +42,9 @@ targets:
       - path: Sources/Shared
       - path: Sources/App
       - path: Resources
-    info:
-      path: Config/App-Info.plist
     settings:
       base:
+        INFOPLIST_FILE: Config/App-Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.carlitos.valoMobile
         PRODUCT_NAME: Valo
 
@@ -57,10 +55,9 @@ targets:
       - path: Sources/Shared
       - path: Sources/Widget
       - path: Resources
-    info:
-      path: Config/Widget-Info.plist
     settings:
       base:
+        INFOPLIST_FILE: Config/Widget-Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.carlitos.valoMobile.ValoWidget
         PRODUCT_NAME: ValoWidgetExtension
         SKIP_INSTALL: YES

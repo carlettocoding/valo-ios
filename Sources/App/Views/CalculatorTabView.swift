@@ -82,11 +82,13 @@ struct CalculatorTabView: View {
                         .padding(.vertical, 4)
                     }
                 } header: {
-                    HStack {
+                    HStack(spacing: 6) {
                         Text("Cotizaciones en Vivo")
-                        Spacer()
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
                         Text(store.isSyncing ? "Actualizando..." : store.snapshot.lastUpdateText)
                             .font(.caption2)
+                            .lineLimit(1)
                             .textCase(nil)
                     }
                 }
@@ -366,12 +368,13 @@ struct CalculatorTabView: View {
                     .lineLimit(1)
             }
             Text(value > 0 ? ValoFormat.bs(value) : "Cargando...")
-                .font(.headline.weight(.bold).monospacedDigit())
-                .minimumScaleFactor(0.75)
+                .font(.system(.headline, design: .rounded, weight: .bold).monospacedDigit())
+                .minimumScaleFactor(0.72)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 13)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
