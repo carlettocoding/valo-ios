@@ -91,11 +91,6 @@ struct CalculatorTabView: View {
                         }
                     }
                     .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        focusedField = nil
-                        KeyboardHelper.dismiss()
-                    }
                 } header: {
                     HStack(spacing: 6) {
                         Text("Cotizaciones en Vivo")
@@ -166,10 +161,6 @@ struct CalculatorTabView: View {
                         Image(systemName: "arrow.left.arrow.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
-                            .onTapGesture {
-                                focusedField = nil
-                                KeyboardHelper.dismiss()
-                            }
 
                         VStack(alignment: .trailing, spacing: 3) {
                             Text("Bolívares (Bs)")
@@ -257,15 +248,9 @@ struct CalculatorTabView: View {
                                 .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
                                 .minimumScaleFactor(0.65)
                                 .lineLimit(1)
-                                .contentTransition(.numericText())
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.top, 4)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            focusedField = nil
-                            KeyboardHelper.dismiss()
-                        }
 
                         HStack(spacing: 10) {
                             ValoSecondaryButton(title: "Copiar número", systemImage: "number") {
@@ -399,11 +384,7 @@ struct CalculatorTabView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 12)
-        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(tint.opacity(0.22), lineWidth: 1)
-        )
+        .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
     }
 
     private func spreadRow(label: String, official: Double, market: Double, accent: Color) -> some View {
@@ -431,12 +412,10 @@ struct CalculatorTabView: View {
         return Button {
             focusedField = nil
             KeyboardHelper.dismiss()
-            withAnimation(.snappy) {
-                store.clearHistoricalRate()
-                store.activeOption = opt
-                store.recalculateConverter()
-                store.triggerHaptic(.light)
-            }
+            store.clearHistoricalRate()
+            store.activeOption = opt
+            store.recalculateConverter()
+            store.triggerHaptic(.light)
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: opt.sfSymbol)

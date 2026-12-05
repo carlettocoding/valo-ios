@@ -62,6 +62,7 @@ final class ValoStore {
     var shopping: ShoppingState = SharedStorage.loadShoppingState()
 
     // Notificaciones BCV
+    var lastNetworkSyncDate: Date? = nil
     var notificationsEnabled: Bool = SharedStorage.notificationsEnabled {
         didSet {
             SharedStorage.notificationsEnabled = notificationsEnabled
@@ -129,20 +130,35 @@ final class ValoStore {
         }
     }
 
-    // MARK: - Sincronización de Red
+    // MARK: - Sincronización de Red (No bloqueante para animaciones de UI)
 
-    func refreshRates() async {
+    func refreshRates(force: Bool = true) async {
         guard !isSyncing else { return }
+        if !force, let last = lastNetworkSyncDate, Date().timeIntervalSince(last) < 60 {
+            return
+        }
         isSyncing = true
+        let previousSnapshot = snapshot
         let updated = await ValoAPIService.fetchLiveRates(existing: snapshot)
+        isSyncing = false
+        lastNetworkSyncDate = Date()
+
+        let ratesChanged = (updated.bcvUsd != previousSnapshot.bcvUsd) ||
+                           (updated.bcvEur != previousSnapshot.bcvEur) ||
+                           (updated.usdtP2p != previousSnapshot.usdtP2p) ||
+                           (updated.hayTasaNueva != previousSnapshot.hayTasaNueva)
+
         snapshot = updated
         if !updated.hayTasaNueva {
             dayMode = .hoy
         }
-        recalculateConverter()
+        if ratesChanged {
+            recalculateConverter()
+            Task.detached(priority: .utility) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
         await BcvNotificationManager.checkAndNotifyIfNewRate(updated)
-        WidgetCenter.shared.reloadAllTimelines()
-        isSyncing = false
     }
 
     func loadHistorySeries(_ source: HistorySource) async -> [HistoricalPoint] {
@@ -167,12 +183,11 @@ final class ValoStore {
         let series = await loadHistorySeries(source)
         let targetStr = ValoAPIService.venezuelaDateString(date)
         let candidates = series.filter { $0.dateStr <= targetStr }
-        if let match = candidates.last {
+        let match = candidates.last
+        if let match {
             historicalRateValue = match.value
             usingHistoricalRate = true
-            let df = DateFormatter()
-            df.dateFormat = "dd/MM/yyyy"
-            let dLabel = df.string(from: match.date)
+            let dLabel = ValoFormat.shortDateFormatter.string(from: match.date)
             let suffix = match.dateStr == targetStr ? "" : " (día hábil previo)"
             historicalStatusText = "Tasa del \(dLabel)\(suffix): \(ValoFormat.bs(match.value))"
             recalculateConverter()
@@ -294,13 +309,9 @@ final class ValoStore {
             return
         }
 
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "es_VE")
-        df.dateFormat = "dd/MM hh:mm a"
-
         let item = CalcHistoryItem(
             id: UUID().uuidString,
-            dateText: df.string(from: Date()),
+            dateText: ValoFormat.historyTimestampFormatter.string(from: Date()),
             option: activeOption,
             rateValue: rate,
             divisaInput: divisaInput.isEmpty ? ValoFormat.bankAmount(totalDiv) : divisaInput,
@@ -353,14 +364,14 @@ final class ValoStore {
         activePmId = account.id
         SharedStorage.activePagoMovilId = account.id
         SharedStorage.savePagoMovilAccounts(pmAccounts)
-        WidgetCenter.shared.reloadAllTimelines()
+        Task.detached(priority: .utility) { WidgetCenter.shared.reloadAllTimelines() }
         triggerSuccessHaptic()
     }
 
     func selectPmAccount(_ id: String) {
         activePmId = id
         SharedStorage.activePagoMovilId = id
-        WidgetCenter.shared.reloadAllTimelines()
+        Task.detached(priority: .utility) { WidgetCenter.shared.reloadAllTimelines() }
         triggerHaptic(.light)
     }
 
@@ -371,7 +382,7 @@ final class ValoStore {
             SharedStorage.activePagoMovilId = first.id
         }
         SharedStorage.savePagoMovilAccounts(pmAccounts)
-        WidgetCenter.shared.reloadAllTimelines()
+        Task.detached(priority: .utility) { WidgetCenter.shared.reloadAllTimelines() }
     }
 
     // MARK: - Lista de Compras

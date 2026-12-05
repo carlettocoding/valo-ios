@@ -35,6 +35,7 @@ struct HistoryTabView: View {
     @State private var selectedYear: Int = Calendar.current.component(.year, from: Date())
     @State private var selectedMonth: Int = Calendar.current.component(.month, from: Date())
     @State private var fullSeries: [HistoricalPoint] = []
+    @State private var cachedFilteredPoints: [HistoricalPoint] = []
     @State private var isLoading: Bool = false
     @State private var selectedChartDate: Date? = nil
 
@@ -48,11 +49,14 @@ struct HistoryTabView: View {
         return years.isEmpty ? [Calendar.current.component(.year, from: Date())] : years.sorted(by: >)
     }
 
-    private var filteredPoints: [HistoricalPoint] {
-        guard !fullSeries.isEmpty else { return [] }
+    private func recomputeFilteredPoints() {
+        guard !fullSeries.isEmpty else {
+            cachedFilteredPoints = []
+            return
+        }
         let cal = Calendar.current
         if useMonthFilter {
-            return fullSeries.filter {
+            cachedFilteredPoints = fullSeries.filter {
                 cal.component(.year, from: $0.date) == selectedYear &&
                 cal.component(.month, from: $0.date) == selectedMonth
             }
@@ -67,13 +71,14 @@ struct HistoryTabView: View {
             case .y1: cutoff = cal.date(byAdding: .year, value: -1, to: maxDate) ?? maxDate
             }
             let slice = fullSeries.filter { $0.date >= cutoff }
-            return slice.count >= 2 ? slice : Array(fullSeries.suffix(2))
+            cachedFilteredPoints = slice.count >= 2 ? slice : Array(fullSeries.suffix(2))
         }
+        selectedChartDate = nil
     }
 
     private var selectedPoint: HistoricalPoint? {
-        guard let target = selectedChartDate, !filteredPoints.isEmpty else { return nil }
-        return filteredPoints.min(by: { abs($0.date.timeIntervalSince(target)) < abs($1.date.timeIntervalSince(target)) })
+        guard let target = selectedChartDate, !cachedFilteredPoints.isEmpty else { return nil }
+        return cachedFilteredPoints.min(by: { abs($0.date.timeIntervalSince(target)) < abs($1.date.timeIntervalSince(target)) })
     }
 
     var body: some View {
@@ -112,8 +117,13 @@ struct HistoryTabView: View {
                     selectedYear = Calendar.current.component(.year, from: last.date)
                     selectedMonth = Calendar.current.component(.month, from: last.date)
                 }
+                recomputeFilteredPoints()
                 isLoading = false
             }
+            .onChange(of: quickRange) { _, _ in recomputeFilteredPoints() }
+            .onChange(of: useMonthFilter) { _, _ in recomputeFilteredPoints() }
+            .onChange(of: selectedYear) { _, _ in recomputeFilteredPoints() }
+            .onChange(of: selectedMonth) { _, _ in recomputeFilteredPoints() }
         }
     }
 
@@ -162,18 +172,17 @@ struct HistoryTabView: View {
                     Spacer()
                 }
                 .padding(.vertical, 28)
-            } else if filteredPoints.count < 2 {
+            } else if cachedFilteredPoints.count < 2 {
                 Text("No hay suficientes registros para este período.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 12)
             } else {
-                let firstVal = filteredPoints.first!.value
-                let lastVal = filteredPoints.last!.value
+                let firstVal = cachedFilteredPoints.first!.value
+                let lastVal = cachedFilteredPoints.last!.value
                 let varPct = ((lastVal - firstVal) / firstVal) * 100.0
 
-                // Cálculo estricto del dominio Y dinámico para apreciar con nitidez las diferencias día a día
-                let rawValues = filteredPoints.map(\.value)
+                let rawValues = cachedFilteredPoints.map(\.value)
                 let minV = rawValues.min() ?? firstVal
                 let maxV = rawValues.max() ?? lastVal
                 let span = max(maxV - minV, minV * 0.008)
@@ -182,16 +191,14 @@ struct HistoryTabView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     if let activePt = selectedPoint {
-                        let df = DateFormatter()
-                        let _ = (df.dateFormat = "dd/MM/yyyy")
-                        let idx = filteredPoints.firstIndex(where: { $0.id == activePt.id }) ?? 0
+                        let idx = cachedFilteredPoints.firstIndex(where: { $0.id == activePt.id }) ?? 0
                         let dailyDelta: String = {
                             guard idx > 0 else { return "" }
-                            let prev = filteredPoints[idx - 1].value
+                            let prev = cachedFilteredPoints[idx - 1].value
                             let dPct = ((activePt.value - prev) / prev) * 100.0
                             return " (\(dPct >= 0 ? "+" : "")\(String(format: "%.2f", dPct))% diario)"
                         }()
-                        Text("Fecha: \(df.string(from: activePt.date))\(dailyDelta)")
+                        Text("Fecha: \(ValoFormat.shortDateFormatter.string(from: activePt.date))\(dailyDelta)")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Text(ValoFormat.bs(activePt.value))
@@ -220,7 +227,7 @@ struct HistoryTabView: View {
                 }
                 .padding(.top, 4)
 
-                Chart(filteredPoints) { pt in
+                Chart(cachedFilteredPoints) { pt in
                     AreaMark(
                         x: .value("Fecha", pt.date),
                         yStart: .value("Base", yMin),

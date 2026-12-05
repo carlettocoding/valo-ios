@@ -3,27 +3,51 @@ import Foundation
 enum ValoFormat {
     private static let veLocale = Locale(identifier: "es_VE")
 
-    /// Muestra tasas oficiales con hasta `maxDecimals` decimales reales (ej. Bs 755,1552) o montos a 2 decimales (ej. Bs 1.520,50)
-    static func bs(_ value: Double, maxDecimals: Int = 4) -> String {
-        guard value.isFinite && !value.isNaN else { return "Bs 0,00" }
-        let f = NumberFormatter()
-        f.locale = veLocale
-        f.numberStyle = .decimal
-        f.minimumFractionDigits = 2
-        f.maximumFractionDigits = max(2, maxDecimals)
-        let formatted = f.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")
-        return "Bs \(formatted)"
-    }
-
-    /// Formato simple a 2 decimales con separador de miles local (ej. 758,20) para notificaciones, resúmenes y widgets
-    static func simple(_ value: Double) -> String {
-        guard value.isFinite && !value.isNaN else { return "0,00" }
+    // Formateadores estáticos pre-alocados: evitan crear objetos pesados de Foundation durante scroll a 120 Hz
+    private static let formatter2Dec: NumberFormatter = {
         let f = NumberFormatter()
         f.locale = veLocale
         f.numberStyle = .decimal
         f.minimumFractionDigits = 2
         f.maximumFractionDigits = 2
-        return f.string(from: NSNumber(value: value)) ?? "0,00"
+        return f
+    }()
+
+    private static let formatter4Dec: NumberFormatter = {
+        let f = NumberFormatter()
+        f.locale = veLocale
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = 2
+        f.maximumFractionDigits = 4
+        return f
+    }()
+
+    static let shortDateFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.locale = veLocale
+        df.dateFormat = "dd/MM/yyyy"
+        return df
+    }()
+
+    static let historyTimestampFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.locale = veLocale
+        df.dateFormat = "dd/MM hh:mm a"
+        return df
+    }()
+
+    /// Muestra tasas oficiales con hasta `maxDecimals` decimales reales (ej. Bs 755,1552) o montos a 2 decimales (ej. Bs 1.520,50)
+    static func bs(_ value: Double, maxDecimals: Int = 4) -> String {
+        guard value.isFinite && !value.isNaN else { return "Bs 0,00" }
+        let formatter = (maxDecimals <= 2) ? formatter2Dec : formatter4Dec
+        let formatted = formatter.string(from: NSNumber(value: value)) ?? bankAmount(value)
+        return "Bs \(formatted)"
+    }
+
+    /// Formato simple a 2 decimales con separador de miles local (ej. 758,20)
+    static func simple(_ value: Double) -> String {
+        guard value.isFinite && !value.isNaN else { return "0,00" }
+        return formatter2Dec.string(from: NSNumber(value: value)) ?? "0,00"
     }
 
     /// Formato Bancario Venezolano Estricto: 2 decimales con coma y SIN separador de miles (ej. 162938,16)
@@ -32,7 +56,6 @@ enum ValoFormat {
         return String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")
     }
 
-    /// Formato de divisa (ej. $120,50 o 120,50 USD)
     static func currency(_ value: Double, symbol: String = "$") -> String {
         "\(symbol)\(simple(value))"
     }
@@ -45,19 +68,32 @@ enum MathEvaluator {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return 0 }
 
+        // Fast-path directo para números simples sin operadores (evita parseo completo al escribir rápido)
+        if !trimmed.contains(where: { "+-−*×/÷() ".contains($0) }) {
+            let normalized: String
+            if trimmed.contains(".") && trimmed.contains(",") {
+                normalized = trimmed.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+            } else if trimmed.contains(",") {
+                normalized = trimmed.replacingOccurrences(of: ",", with: ".")
+            } else {
+                normalized = trimmed
+            }
+            if let direct = Double(normalized), direct.isFinite {
+                return direct
+            }
+        }
+
         var expr = trimmed
             .replacingOccurrences(of: "×", with: "*")
             .replacingOccurrences(of: "÷", with: "/")
             .replacingOccurrences(of: "−", with: "-")
             .replacingOccurrences(of: " ", with: "")
 
-        // Remover operadores finales colgantes para previsualización en vivo (ej. "100+")
         while let last = expr.last, "+-*/(".contains(last) {
             expr.removeLast()
         }
         guard !expr.isEmpty else { return 0 }
 
-        // Normalizar separadores decimales (soporta tanto 1.520,50 como 1520,50 o 1520.50)
         if expr.contains(",") {
             let partsByOps = expr.components(separatedBy: CharacterSet(charactersIn: "+-*/()"))
             let hasThousandsDots = partsByOps.contains { token in

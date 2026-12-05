@@ -261,9 +261,6 @@ struct PagoMovilOutputSection: View {
                     .padding(10)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .textSelection(.enabled)
-                    .onTapGesture {
-                        KeyboardHelper.dismiss()
-                    }
 
                 VStack(spacing: 10) {
                     ValoSecondaryButton(title: "Copiar para App Bancaria", systemImage: "doc.on.clipboard") {
@@ -283,7 +280,7 @@ struct PagoMovilOutputSection: View {
                                 .foregroundStyle(.white)
                         }
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(Color.blue.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(Color.blue, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)

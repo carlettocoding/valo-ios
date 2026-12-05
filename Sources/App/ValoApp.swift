@@ -54,7 +54,7 @@ struct ValoApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
-                        Task { await store.refreshRates() }
+                        Task { await store.refreshRates(force: false) }
                     case .background:
                         BcvNotificationManager.scheduleNextRefresh()
                     default:
@@ -149,7 +149,7 @@ struct ValoPrimaryButton: View {
             .frame(maxWidth: .infinity, minHeight: 46)
             .padding(.horizontal, 12)
             .background(
-                (isDisabled ? Color.gray.opacity(0.45) : tint).gradient,
+                isDisabled ? Color.gray.opacity(0.45) : tint,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -184,10 +184,6 @@ struct ValoSecondaryButton: View {
                 isDestructive ? Color.red.opacity(0.10) : Color(.tertiarySystemFill),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8)
-            )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -203,7 +199,7 @@ struct SettingsIconBox: View {
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 30, height: 30)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }
 

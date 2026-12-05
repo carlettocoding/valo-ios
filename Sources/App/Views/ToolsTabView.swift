@@ -214,7 +214,6 @@ struct PriceComparatorToolView: View {
                     LabeledContent("Punto de equilibrio", value: breakevenText)
                 }
             }
-            .onTapGesture { KeyboardHelper.dismiss() }
         }
         .listStyle(.insetGrouped)
         .scrollDismissesKeyboard(.immediately)
@@ -468,45 +467,84 @@ struct ShoppingListToolView: View {
         let maxBudget = MathEvaluator.evaluate(store.shopping.budgetText)
 
         List {
-            Section("Tasa y Presupuesto") {
-                Picker("Tasa", selection: Binding(
-                    get: { store.shopping.rateOption },
-                    set: { store.shopping.rateOption = $0; store.persistShopping() }
-                )) {
-                    Text("💵 BCV").tag(RateOption.dolar)
-                    Text("💶 EUR").tag(RateOption.euro)
-                    Text("⚖️ Prom").tag(RateOption.promedio)
-                    Text("🪙 USDT").tag(RateOption.usdt)
-                }
-                .pickerStyle(.segmented)
+            // 1. Resumen de la Cuenta Integrado Nativamente en la Lista (sin barra cuadrada flotante sobre el teclado)
+            Section("Total de la Cuenta") {
+                VStack(spacing: 12) {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Total en Bolívares")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Text(ValoFormat.bs(currentTotals.bs, maxDecimals: 2))
+                                .font(.system(size: 28, weight: .heavy, design: .rounded).monospacedDigit())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text("En Divisa")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Text("\(symbol)\(ValoFormat.simple(currentTotals.divisa))")
+                                .font(.headline.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.blue)
+                        }
+                    }
 
-                HStack {
-                    Text("Presupuesto máx. (\(symbol))")
-                    Spacer()
-                    TextField("Opcional (ej. 50)", text: Binding(
-                        get: { store.shopping.budgetText },
-                        set: { store.shopping.budgetText = $0; store.persistShopping() }
-                    ))
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .font(.body.weight(.semibold).monospacedDigit())
-                }
+                    Picker("Tasa", selection: Binding(
+                        get: { store.shopping.rateOption },
+                        set: { store.shopping.rateOption = $0; store.persistShopping() }
+                    )) {
+                        Text("💵 BCV").tag(RateOption.dolar)
+                        Text("💶 EUR").tag(RateOption.euro)
+                        Text("⚖️ Prom").tag(RateOption.promedio)
+                        Text("🪙 USDT").tag(RateOption.usdt)
+                    }
+                    .pickerStyle(.segmented)
 
-                if maxBudget > 0 {
-                    let progress = min(1.0, currentTotals.divisa / maxBudget)
-                    let exceeded = currentTotals.divisa > maxBudget
-                    VStack(alignment: .leading, spacing: 6) {
-                        ProgressView(value: progress)
-                            .tint(exceeded ? .red : (progress > 0.85 ? .orange : .green))
-                        Text(
-                            exceeded
-                                ? "⚠️ Excedido por \(symbol)\(ValoFormat.simple(currentTotals.divisa - maxBudget))"
-                                : "Disponible: \(symbol)\(ValoFormat.simple(maxBudget - currentTotals.divisa))"
-                        )
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(exceeded ? .red : .secondary)
+                    HStack {
+                        Text("Presupuesto máx. (\(symbol))")
+                            .font(.subheadline)
+                        Spacer()
+                        TextField("Opcional (ej. 50)", text: Binding(
+                            get: { store.shopping.budgetText },
+                            set: { store.shopping.budgetText = $0; store.persistShopping() }
+                        ))
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .font(.body.weight(.semibold).monospacedDigit())
+                    }
+
+                    if maxBudget > 0 {
+                        let progress = min(1.0, currentTotals.divisa / maxBudget)
+                        let exceeded = currentTotals.divisa > maxBudget
+                        VStack(alignment: .leading, spacing: 5) {
+                            ProgressView(value: progress)
+                                .tint(exceeded ? .red : (progress > 0.85 ? .orange : .green))
+                            Text(
+                                exceeded
+                                    ? "⚠️ Excedido por \(symbol)\(ValoFormat.simple(currentTotals.divisa - maxBudget))"
+                                    : "Disponible: \(symbol)\(ValoFormat.simple(maxBudget - currentTotals.divisa))"
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(exceeded ? .red : .secondary)
+                        }
+                    }
+
+                    if currentTotals.bs > 0 {
+                        ValoPrimaryButton(
+                            title: "Copiar Total en Bs (\(ValoFormat.bankAmount(currentTotals.bs)))",
+                            systemImage: "doc.on.clipboard"
+                        ) {
+                            KeyboardHelper.dismiss()
+                            let str = ValoFormat.bankAmount(currentTotals.bs)
+                            UIPasteboard.general.string = str
+                            store.triggerSuccessHaptic()
+                            store.showToast("Total \(str) copiado")
+                        }
                     }
                 }
+                .padding(.vertical, 4)
             }
 
             Section("Añadir Artículo") {
@@ -637,33 +675,6 @@ struct ShoppingListToolView: View {
                 Button("Listo") { KeyboardHelper.dismiss() }
                     .fontWeight(.semibold)
             }
-        }
-        .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Total: \(symbol)\(ValoFormat.simple(currentTotals.divisa))")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text(ValoFormat.bs(currentTotals.bs, maxDecimals: 2))
-                        .font(.title3.weight(.heavy).monospacedDigit())
-                }
-                Spacer()
-                ValoPrimaryButton(
-                    title: "Copiar Bs",
-                    systemImage: "doc.on.clipboard",
-                    isDisabled: currentTotals.bs <= 0
-                ) {
-                    KeyboardHelper.dismiss()
-                    let str = ValoFormat.bankAmount(currentTotals.bs)
-                    UIPasteboard.general.string = str
-                    store.triggerSuccessHaptic()
-                    store.showToast("Total \(str) copiado")
-                }
-                .frame(maxWidth: 155)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.regularMaterial)
         }
     }
 
