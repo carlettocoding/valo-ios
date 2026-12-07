@@ -1,18 +1,10 @@
 import SwiftUI
 import UserNotifications
-import UIKit
 
-// MARK: - Delegado de Aplicación para Mostrar Banners de Notificación Incluso con la App Abierta
+// MARK: - Manejador Ligero de Notificaciones en Primer Plano (Sin UIApplicationDelegate para no interferir con WindowScene / AssistiveTouch)
 
-final class ValoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    func application(
-        _ application: UIApplication,
-        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
-    ) -> Bool {
-        UNUserNotificationCenter.current().delegate = self
-        BcvNotificationManager.registerBackgroundTask()
-        return true
-    }
+final class ForegroundNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = ForegroundNotificationDelegate()
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -23,19 +15,15 @@ final class ValoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     }
 }
 
-// MARK: - Helpers Globales para Ocultar el Teclado
-
-enum KeyboardHelper {
-    static func dismiss() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-}
-
 @main
 struct ValoApp: App {
-    @UIApplicationDelegateAdaptor(ValoAppDelegate.self) private var appDelegate
     @State private var store = ValoStore()
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        UNUserNotificationCenter.current().delegate = ForegroundNotificationDelegate.shared
+        BcvNotificationManager.registerBackgroundTask()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -69,7 +57,6 @@ struct RootTabView: View {
     @Bindable var store: ValoStore
 
     var body: some View {
-        // TabView directamente como vista raíz (sin ZStack envolvente que interfiera con UIWindowScene ni AssistiveTouch)
         TabView(selection: $store.selectedTab) {
             CalculatorTabView(store: store)
                 .tabItem {
@@ -88,9 +75,6 @@ struct RootTabView: View {
                     Label("Historial", systemImage: "chart.xyaxis.line")
                 }
                 .tag(MainTab.history)
-        }
-        .onChange(of: store.selectedTab) { _, _ in
-            KeyboardHelper.dismiss()
         }
         .overlay(alignment: .top) {
             if let toast = store.toastMessage {
@@ -125,7 +109,7 @@ struct RootTabView: View {
     }
 }
 
-// MARK: - Botones e Iconos Uniformes Nativos (Inmunes al Tintado de List)
+// MARK: - Botones e Iconos Uniformes Nativos
 
 struct ValoPrimaryButton: View {
     let title: String
@@ -202,8 +186,6 @@ struct SettingsIconBox: View {
             .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }
-
-// MARK: - Hoja Nativa de Ajustes, Notificaciones BCV y Acerca de
 
 struct SettingsSheetView: View {
     @Bindable var store: ValoStore

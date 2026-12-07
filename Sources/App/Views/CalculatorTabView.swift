@@ -215,7 +215,6 @@ struct CalculatorTabView: View {
                             Button {
                                 evaluateActiveField()
                                 focusedField = nil
-                                KeyboardHelper.dismiss()
                             } label: {
                                 Image(systemName: "keyboard.chevron.compact.down")
                                     .font(.subheadline.weight(.bold))
@@ -233,7 +232,6 @@ struct CalculatorTabView: View {
                         ForEach([10, 20, 50, 100, 200], id: \.self) { amt in
                             Button {
                                 focusedField = nil
-                                KeyboardHelper.dismiss()
                                 store.onDivisaEdited("\(amt)")
                                 store.triggerHaptic(.light)
                             } label: {
@@ -300,13 +298,11 @@ struct CalculatorTabView: View {
                         HStack(spacing: 10) {
                             ValoSecondaryButton(title: "Copiar número", systemImage: "number") {
                                 focusedField = nil
-                                KeyboardHelper.dismiss()
                                 store.copyConverterNumber()
                             }
 
                             ValoSecondaryButton(title: "Copiar detalle", systemImage: "doc.on.doc") {
                                 focusedField = nil
-                                KeyboardHelper.dismiss()
                                 store.copyConverterDetail()
                             }
                         }
@@ -317,7 +313,6 @@ struct CalculatorTabView: View {
                             tint: .blue
                         ) {
                             focusedField = nil
-                            KeyboardHelper.dismiss()
                             store.showQuickPagoMovilSheet = true
                         }
 
@@ -328,7 +323,6 @@ struct CalculatorTabView: View {
                                 isDestructive: true
                             ) {
                                 focusedField = nil
-                                KeyboardHelper.dismiss()
                                 store.clearConverter()
                             }
                         }
@@ -337,7 +331,6 @@ struct CalculatorTabView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Valo")
             .refreshable {
                 await store.refreshRates()
@@ -346,7 +339,6 @@ struct CalculatorTabView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         focusedField = nil
-                        KeyboardHelper.dismiss()
                         store.showSettingsSheet = true
                     } label: {
                         Image(systemName: "gearshape")
@@ -355,9 +347,16 @@ struct CalculatorTabView: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    if focusedField != nil {
+                        Button("Listo") {
+                            evaluateActiveField()
+                            focusedField = nil
+                        }
+                        .fontWeight(.bold)
+                    }
+
                     Button {
                         focusedField = nil
-                        KeyboardHelper.dismiss()
                         Task { await store.refreshRates() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
@@ -423,7 +422,6 @@ struct CalculatorTabView: View {
         let isSelected = store.activeOption == opt
         return Button {
             focusedField = nil
-            KeyboardHelper.dismiss()
             store.clearHistoricalRate()
             store.activeOption = opt
             store.recalculateConverter()

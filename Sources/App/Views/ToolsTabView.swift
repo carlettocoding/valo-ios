@@ -118,6 +118,7 @@ enum CompModeB: String, CaseIterable, Identifiable {
 
 struct PriceComparatorToolView: View {
     @Bindable var store: ValoStore
+    @FocusState private var isInputFocused: Bool
     @State private var ofertaAText: String = ""
     @State private var ofertaBText: String = ""
     @State private var modeB: CompModeB = .usdBcv
@@ -147,6 +148,7 @@ struct PriceComparatorToolView: View {
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .font(.headline.monospacedDigit())
+                        .focused($isInputFocused)
                 }
             }
 
@@ -165,6 +167,7 @@ struct PriceComparatorToolView: View {
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .font(.headline.monospacedDigit())
+                        .focused($isInputFocused)
                 }
             } header: {
                 Text("Oferta B — Pago en Bolívares")
@@ -216,9 +219,16 @@ struct PriceComparatorToolView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Comparador")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isInputFocused {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Listo") { isInputFocused = false }
+                        .fontWeight(.bold)
+                }
+            }
+        }
     }
 }
 
@@ -226,6 +236,7 @@ struct PriceComparatorToolView: View {
 
 struct MixedChangeToolView: View {
     @Bindable var store: ValoStore
+    @FocusState private var isInputFocused: Bool
     @State private var rateMode: RateOption = .dolar
     @State private var totalUsdText: String = ""
     @State private var totalBsText: String = ""
@@ -280,6 +291,7 @@ struct MixedChangeToolView: View {
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .font(.headline.monospacedDigit())
+                    .focused($isInputFocused)
                 }
 
                 HStack {
@@ -296,6 +308,7 @@ struct MixedChangeToolView: View {
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .font(.headline.monospacedDigit())
+                    .focused($isInputFocused)
                 }
             }
 
@@ -307,12 +320,13 @@ struct MixedChangeToolView: View {
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .font(.headline.monospacedDigit())
+                        .focused($isInputFocused)
                 }
 
                 HStack(spacing: 8) {
                     ForEach([5, 10, 20, 50, 100], id: \.self) { bill in
                         Button("$\(bill)") {
-                            KeyboardHelper.dismiss()
+                            isInputFocused = false
                             receivedUsdText = "\(bill)"
                             store.triggerHaptic(.light)
                         }
@@ -330,6 +344,7 @@ struct MixedChangeToolView: View {
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .font(.body.monospacedDigit())
+                        .focused($isInputFocused)
                 }
             }
 
@@ -355,12 +370,13 @@ struct MixedChangeToolView: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.headline.monospacedDigit())
+                            .focused($isInputFocused)
                     }
 
                     HStack(spacing: 8) {
                         ForEach([0, 1, 5, 10, 20], id: \.self) { cash in
                             Button("$\(cash)") {
-                                KeyboardHelper.dismiss()
+                                isInputFocused = false
                                 giveCashUsdText = "\(cash)"
                                 store.triggerHaptic(.light)
                             }
@@ -390,7 +406,7 @@ struct MixedChangeToolView: View {
                         systemImage: "doc.on.clipboard",
                         isDisabled: remainderBs <= 0
                     ) {
-                        KeyboardHelper.dismiss()
+                        isInputFocused = false
                         let str = ValoFormat.bankAmount(remainderBs)
                         UIPasteboard.general.string = str
                         store.triggerSuccessHaptic()
@@ -401,9 +417,16 @@ struct MixedChangeToolView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Vuelto Mixto")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isInputFocused {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Listo") { isInputFocused = false }
+                        .fontWeight(.bold)
+                }
+            }
+        }
     }
 }
 
@@ -411,6 +434,7 @@ struct MixedChangeToolView: View {
 
 struct ShoppingListToolView: View {
     @Bindable var store: ValoStore
+    @FocusState private var isInputFocused: Bool
     @State private var itemName: String = ""
     @State private var itemPriceText: String = ""
     @State private var itemCurrency: ShoppingItemCurrency = .divisa
@@ -499,6 +523,7 @@ struct ShoppingListToolView: View {
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .font(.body.weight(.semibold).monospacedDigit())
+                        .focused($isInputFocused)
                     }
 
                     if maxBudget > 0 {
@@ -522,7 +547,6 @@ struct ShoppingListToolView: View {
                             title: "Copiar Total en Bs (\(ValoFormat.bankAmount(currentTotals.bs)))",
                             systemImage: "doc.on.clipboard"
                         ) {
-                            KeyboardHelper.dismiss()
                             let str = ValoFormat.bankAmount(currentTotals.bs)
                             UIPasteboard.general.string = str
                             store.triggerSuccessHaptic()
@@ -535,11 +559,13 @@ struct ShoppingListToolView: View {
 
             Section("Añadir Artículo") {
                 TextField("Nombre opcional (ej. Café, Harina...)", text: $itemName)
+                    .focused($isInputFocused)
 
                 HStack {
                     TextField("Precio unitario", text: $itemPriceText)
                         .keyboardType(.decimalPad)
                         .font(.body.weight(.semibold).monospacedDigit())
+                        .focused($isInputFocused)
 
                     Picker("Moneda", selection: $itemCurrency) {
                         ForEach(ShoppingItemCurrency.allCases) { c in
@@ -556,7 +582,6 @@ struct ShoppingListToolView: View {
                     systemImage: "plus.circle.fill",
                     isDisabled: MathEvaluator.evaluate(itemPriceText) <= 0
                 ) {
-                    KeyboardHelper.dismiss()
                     addItem()
                 }
                 .padding(.vertical, 2)
@@ -641,14 +666,17 @@ struct ShoppingListToolView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Compras")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !store.shopping.items.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if isInputFocused {
+                    Button("Listo") { isInputFocused = false }
+                        .fontWeight(.bold)
+                }
+                if !store.shopping.items.isEmpty {
                     Button("Vaciar", role: .destructive) {
-                        KeyboardHelper.dismiss()
+                        isInputFocused = false
                         withAnimation(.snappy) {
                             store.shopping.items = []
                             store.persistShopping()
@@ -662,6 +690,7 @@ struct ShoppingListToolView: View {
     private func addItem() {
         let p = MathEvaluator.evaluate(itemPriceText)
         guard p > 0 else { return }
+        isInputFocused = false
         let autoIndex = store.shopping.items.count + 1
         let trimmedName = itemName.trimmingCharacters(in: .whitespacesAndNewlines)
         let newItem = ShoppingItem(
@@ -732,6 +761,7 @@ struct ProjectionChartItem: Identifiable {
 
 struct ProjectionToolView: View {
     @Bindable var store: ValoStore
+    @FocusState private var isInputFocused: Bool
     @State private var baseCurrency: ProjectionBaseCurrency = .dolarBcv
     @State private var horizonDays: Int = 30
     @State private var pace: ProjectionPace = .trend
@@ -823,6 +853,7 @@ struct ProjectionToolView: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.headline.monospacedDigit())
+                            .focused($isInputFocused)
                     }
                 }
             }
@@ -895,7 +926,7 @@ struct ProjectionToolView: View {
                     systemImage: "sparkles",
                     tint: .blue
                 ) {
-                    KeyboardHelper.dismiss()
+                    isInputFocused = false
                     store.activeOption = .propia
                     store.onCustomRateEdited(ValoFormat.bankAmount(projectedRate))
                     store.selectedTab = .calculator
@@ -905,9 +936,16 @@ struct ProjectionToolView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Proyección")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isInputFocused {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Listo") { isInputFocused = false }
+                        .fontWeight(.bold)
+                }
+            }
+        }
         .task(id: baseCurrency) {
             let src: HistorySource = (baseCurrency == .euroBcv) ? .euroBcv : (baseCurrency == .usdt ? .paralelo : .dolarBcv)
             historySeries = await store.loadHistorySeries(src)

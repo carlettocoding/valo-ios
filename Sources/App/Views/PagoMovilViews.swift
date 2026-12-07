@@ -3,6 +3,7 @@ import SwiftUI
 struct QuickPagoMovilSheet: View {
     @Bindable var store: ValoStore
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var isAmountFocused: Bool
     @State private var includeAmount: Bool = false
     @State private var amountBsText: String = ""
     @State private var showAddAccountSheet: Bool = false
@@ -32,7 +33,6 @@ struct QuickPagoMovilSheet: View {
                     Section("Banco a utilizar") {
                         ForEach(store.pmAccounts) { acc in
                             Button {
-                                KeyboardHelper.dismiss()
                                 store.selectPmAccount(acc.id)
                             } label: {
                                 HStack {
@@ -67,24 +67,32 @@ struct QuickPagoMovilSheet: View {
                     PagoMovilOutputSection(
                         store: store,
                         includeAmount: $includeAmount,
-                        amountBsText: $amountBsText
+                        amountBsText: $amountBsText,
+                        isAmountFocused: $isAmountFocused
                     )
                 }
             }
             .listStyle(.insetGrouped)
-            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Pago Móvil")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
+                        isAmountFocused = false
                         showAddAccountSheet = true
                     } label: {
                         Image(systemName: "plus")
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Cerrar") { dismiss() }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if isAmountFocused {
+                        Button("Listo") { isAmountFocused = false }
+                            .fontWeight(.bold)
+                    }
+                    Button("Cerrar") {
+                        isAmountFocused = false
+                        dismiss()
+                    }
                 }
             }
             .onAppear {
@@ -106,6 +114,7 @@ struct QuickPagoMovilSheet: View {
 
 struct PagoMovilToolView: View {
     @Bindable var store: ValoStore
+    @FocusState private var isAmountFocused: Bool
     @State private var includeAmount: Bool = false
     @State private var amountBsText: String = ""
     @State private var showFormSheet: Bool = false
@@ -121,7 +130,6 @@ struct PagoMovilToolView: View {
                 } else {
                     ForEach(store.pmAccounts) { acc in
                         Button {
-                            KeyboardHelper.dismiss()
                             store.selectPmAccount(acc.id)
                         } label: {
                             HStack {
@@ -175,7 +183,6 @@ struct PagoMovilToolView: View {
                 }
 
                 ValoSecondaryButton(title: "Agregar cuenta de Pago Móvil", systemImage: "plus.circle.fill") {
-                    KeyboardHelper.dismiss()
                     accountToEdit = nil
                     showFormSheet = true
                 }
@@ -190,14 +197,22 @@ struct PagoMovilToolView: View {
                 PagoMovilOutputSection(
                     store: store,
                     includeAmount: $includeAmount,
-                    amountBsText: $amountBsText
+                    amountBsText: $amountBsText,
+                    isAmountFocused: $isAmountFocused
                 )
             }
         }
         .listStyle(.insetGrouped)
-        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Datos de Pago Móvil")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isAmountFocused {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Listo") { isAmountFocused = false }
+                        .fontWeight(.bold)
+                }
+            }
+        }
         .onAppear {
             let calcBs = store.currentCalculatedBsAmount
             if calcBs > 0 && amountBsText.isEmpty {
@@ -216,6 +231,7 @@ struct PagoMovilOutputSection: View {
     @Bindable var store: ValoStore
     @Binding var includeAmount: Bool
     @Binding var amountBsText: String
+    var isAmountFocused: FocusState<Bool>.Binding
 
     var body: some View {
         if let active = store.activePmAccount {
@@ -228,8 +244,8 @@ struct PagoMovilOutputSection: View {
                     Text("💰 Datos + Monto").tag(true)
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: includeAmount) { _, _ in
-                    KeyboardHelper.dismiss()
+                .onChange(of: includeAmount) { _, newValue in
+                    if !newValue { isAmountFocused.wrappedValue = false }
                 }
 
                 if includeAmount {
@@ -240,9 +256,10 @@ struct PagoMovilOutputSection: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.body.weight(.bold).monospacedDigit())
+                            .focused(isAmountFocused)
                         if store.currentCalculatedBsAmount > 0 {
                             Button("Usar Calc.") {
-                                KeyboardHelper.dismiss()
+                                isAmountFocused.wrappedValue = false
                                 amountBsText = ValoFormat.bankAmount(store.currentCalculatedBsAmount)
                             }
                             .font(.caption.weight(.bold))
@@ -264,7 +281,7 @@ struct PagoMovilOutputSection: View {
 
                 VStack(spacing: 10) {
                     ValoSecondaryButton(title: "Copiar para App Bancaria", systemImage: "doc.on.clipboard") {
-                        KeyboardHelper.dismiss()
+                        isAmountFocused.wrappedValue = false
                         UIPasteboard.general.string = outputs.bankPlain
                         store.triggerSuccessHaptic()
                         store.showToast("Copiado para pegar en tu App Bancaria")
@@ -348,7 +365,6 @@ struct PagoMovilAccountFormSheet: View {
                     TextField("Alias (ej. Personal, Negocio)", text: $alias)
                 }
             }
-            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(editingAccount == nil ? "Nueva Cuenta" : "Editar Cuenta")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
