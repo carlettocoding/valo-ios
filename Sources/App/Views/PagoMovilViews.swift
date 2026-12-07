@@ -312,6 +312,7 @@ struct PagoMovilAccountFormSheet: View {
     @Bindable var store: ValoStore
     let editingAccount: PagoMovilAccount?
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var isFieldFocused: Bool
 
     @State private var bankCode: String = "0102"
     @State private var docType: String = "V"
@@ -320,8 +321,22 @@ struct PagoMovilAccountFormSheet: View {
     @State private var phoneNumber: String = ""
     @State private var alias: String = ""
 
-    private let docTypes = ["V", "E", "J", "P", "G"]
-    private let prefixes = ["0412", "0422", "0414", "0424", "0416", "0426"]
+    private let docOptions: [(code: String, label: String)] = [
+        ("V", "V — Venezolano"),
+        ("E", "E — Extranjero"),
+        ("J", "J — Jurídico (RIF)"),
+        ("P", "P — Pasaporte"),
+        ("G", "G — Gubernamental")
+    ]
+
+    private let prefixOptions: [(code: String, label: String)] = [
+        ("0412", "0412 — Digitel"),
+        ("0422", "0422 — Digitel"),
+        ("0414", "0414 — Movistar"),
+        ("0424", "0424 — Movistar"),
+        ("0416", "0416 — Movilnet"),
+        ("0426", "0426 — Movilnet")
+    ]
 
     var body: some View {
         NavigationStack {
@@ -336,43 +351,99 @@ struct PagoMovilAccountFormSheet: View {
                 }
 
                 Section("Documento de Identidad") {
-                    Picker("Tipo", selection: $docType) {
-                        ForEach(docTypes, id: \.self) { t in
-                            Text(t).tag(t)
+                    HStack(spacing: 12) {
+                        Menu {
+                            Picker("Tipo de documento", selection: $docType) {
+                                ForEach(docOptions, id: \.code) { item in
+                                    Text(item.label).tag(item.code)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(docType)
+                                    .font(.body.weight(.bold).monospaced())
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .foregroundStyle(.blue)
+                            .frame(minWidth: 52)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         }
-                    }
-                    .pickerStyle(.segmented)
+                        .buttonStyle(.borderless)
 
-                    TextField("Número de Cédula o RIF (sin puntos)", text: $docNumber)
-                        .keyboardType(.numberPad)
-                        .font(.body.monospacedDigit())
+                        Divider()
+                            .frame(height: 24)
+
+                        TextField("Número de Cédula o RIF", text: $docNumber)
+                            .keyboardType(.numberPad)
+                            .font(.body.monospacedDigit())
+                            .focused($isFieldFocused)
+                            .onChange(of: docNumber) { _, newVal in
+                                let filtered = String(newVal.filter(\.isNumber).prefix(10))
+                                if filtered != newVal { docNumber = filtered }
+                            }
+                    }
                 }
 
                 Section("Teléfono Afiliado") {
-                    Picker("Operadora", selection: $phonePrefix) {
-                        ForEach(prefixes, id: \.self) { p in
-                            Text(p).tag(p)
+                    HStack(spacing: 12) {
+                        Menu {
+                            Picker("Operadora", selection: $phonePrefix) {
+                                ForEach(prefixOptions, id: \.code) { item in
+                                    Text(item.label).tag(item.code)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(phonePrefix)
+                                    .font(.body.weight(.bold).monospacedDigit())
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .foregroundStyle(.blue)
+                            .frame(minWidth: 74)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         }
-                    }
-                    .pickerStyle(.segmented)
+                        .buttonStyle(.borderless)
 
-                    TextField("7 dígitos restantes (ej. 1234567)", text: $phoneNumber)
-                        .keyboardType(.numberPad)
-                        .font(.body.monospacedDigit())
+                        Divider()
+                            .frame(height: 24)
+
+                        TextField("7 dígitos (ej. 1234567)", text: $phoneNumber)
+                            .keyboardType(.numberPad)
+                            .font(.body.monospacedDigit())
+                            .focused($isFieldFocused)
+                            .onChange(of: phoneNumber) { _, newVal in
+                                let filtered = String(newVal.filter(\.isNumber).prefix(7))
+                                if filtered != newVal { phoneNumber = filtered }
+                            }
+                    }
                 }
 
                 Section("Etiqueta Opcional") {
                     TextField("Alias (ej. Personal, Negocio)", text: $alias)
+                        .focused($isFieldFocused)
                 }
             }
             .navigationTitle(editingAccount == nil ? "Nueva Cuenta" : "Editar Cuenta")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { dismiss() }
+                    Button("Cancelar") {
+                        isFieldFocused = false
+                        dismiss()
+                    }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if isFieldFocused {
+                        Button("Listo") { isFieldFocused = false }
+                    }
                     Button("Guardar") {
+                        isFieldFocused = false
                         save()
                     }
                     .fontWeight(.bold)
