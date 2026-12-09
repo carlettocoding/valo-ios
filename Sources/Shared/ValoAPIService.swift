@@ -13,6 +13,8 @@ enum SharedStorage {
     private static let customRateKey = "valo_custom_rate_v1"
     private static let lastNotifiedBcvDateKey = "valo_last_notified_bcv_date"
     private static let notificationsEnabledKey = "valo_bcv_notifications_enabled"
+    private static let lastBgCheckTextKey = "valo_last_bg_check_text_v1"
+    private static let bgScheduleStatusKey = "valo_bg_schedule_status_v1"
 
     private static var groupDefaults: UserDefaults? {
         UserDefaults(suiteName: appGroupId)
@@ -114,6 +116,16 @@ enum SharedStorage {
         }
         set { UserDefaults.standard.set(newValue, forKey: notificationsEnabledKey) }
     }
+
+    static var lastBackgroundCheckText: String {
+        get { UserDefaults.standard.string(forKey: lastBgCheckTextKey) ?? "En espera del primer ciclo" }
+        set { UserDefaults.standard.set(newValue, forKey: lastBgCheckTextKey) }
+    }
+
+    static var backgroundScheduleStatusText: String {
+        get { UserDefaults.standard.string(forKey: bgScheduleStatusKey) ?? "Programando..." }
+        set { UserDefaults.standard.set(newValue, forKey: bgScheduleStatusKey) }
+    }
 }
 
 // MARK: - Cliente HTTP Oficial (DolarVzla + DolarAPI + CriptoYa Binance P2P — Cero Yadio)
@@ -126,7 +138,44 @@ enum ValoAPIService {
         return URLSession(configuration: config)
     }()
 
-    private static let caracasTimeZone = TimeZone(identifier: "America/Caracas") ?? TimeZone(secondsFromGMT: -14400)!
+    static let caracasTimeZone = TimeZone(identifier: "America/Caracas") ?? TimeZone(secondsFromGMT: -14400)!
+
+    static func venezuelaTimestampString(_ date: Date = Date()) -> String {
+        let tf = DateFormatter()
+        tf.locale = Locale(identifier: "es_VE")
+        tf.timeZone = caracasTimeZone
+        tf.dateFormat = "dd/MM hh:mm a"
+        return tf.string(from: date)
+    }
+
+    static func applyDolarVzlaJSON(_ data: Data, existing: RateSnapshot = SharedStorage.loadSnapshot()) -> RateSnapshot? {
+        guard let decoded = try? JSONDecoder().decode(DolarVzlaResponse.self, from: data),
+              decoded.current.usd > 0 else {
+            return nil
+        }
+        var next = existing
+        let todayVe = venezuelaDateString()
+        if isDateAfter(decoded.current.date, todayVe) {
+            next.bcvUsd = decoded.previous.usd > 0 ? decoded.previous.usd : decoded.current.usd
+            next.bcvEur = decoded.previous.eur > 0 ? decoded.previous.eur : decoded.current.eur
+            next.hayTasaNueva = true
+            next.tasaNuevaUsd = decoded.current.usd
+            next.tasaNuevaEur = decoded.current.eur
+            next.tasaNuevaRawDate = decoded.current.date
+            next.tasaNuevaFechaTexto = formatVigenciaLabel(decoded.current.date)
+        } else {
+            next.bcvUsd = decoded.current.usd
+            next.bcvEur = decoded.current.eur
+            next.hayTasaNueva = false
+            next.tasaNuevaUsd = 0
+            next.tasaNuevaEur = 0
+            next.tasaNuevaRawDate = ""
+            next.tasaNuevaFechaTexto = ""
+        }
+        next.lastUpdateText = venezuelaTimestampString()
+        SharedStorage.saveSnapshot(next)
+        return next
+    }
 
     static func venezuelaDateString(_ date: Date = Date()) -> String {
         let f = DateFormatter()
@@ -199,24 +248,8 @@ enum ValoAPIService {
         if let url = URL(string: "https://rates.dolarvzla.com/bcv/current.json?t=\(Int(Date().timeIntervalSince1970))") {
             if let (data, resp) = try? await session.data(from: url),
                let http = resp as? HTTPURLResponse, http.statusCode == 200,
-               let decoded = try? JSONDecoder().decode(DolarVzlaResponse.self, from: data) {
-                if isDateAfter(decoded.current.date, todayVe) {
-                    next.bcvUsd = decoded.previous.usd
-                    next.bcvEur = decoded.previous.eur
-                    next.hayTasaNueva = true
-                    next.tasaNuevaUsd = decoded.current.usd
-                    next.tasaNuevaEur = decoded.current.eur
-                    next.tasaNuevaRawDate = decoded.current.date
-                    next.tasaNuevaFechaTexto = formatVigenciaLabel(decoded.current.date)
-                } else {
-                    next.bcvUsd = decoded.current.usd
-                    next.bcvEur = decoded.current.eur
-                    next.hayTasaNueva = false
-                    next.tasaNuevaUsd = 0
-                    next.tasaNuevaEur = 0
-                    next.tasaNuevaRawDate = ""
-                    next.tasaNuevaFechaTexto = ""
-                }
+               let parsed = applyDolarVzlaJSON(data, existing: next) {
+                next = parsed
                 gotBcv = true
                 successCount += 2
             }
@@ -284,11 +317,7 @@ enum ValoAPIService {
         }
 
         if successCount > 0 {
-            let tf = DateFormatter()
-            tf.locale = Locale(identifier: "es_VE")
-            tf.timeZone = caracasTimeZone
-            tf.dateFormat = "dd/MM hh:mm a"
-            next.lastUpdateText = tf.string(from: Date())
+            next.lastUpdateText = venezuelaTimestampString()
             SharedStorage.saveSnapshot(next)
         }
 

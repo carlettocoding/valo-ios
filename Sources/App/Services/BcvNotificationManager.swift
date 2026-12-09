@@ -2,29 +2,90 @@ import Foundation
 import BackgroundTasks
 import UserNotifications
 import WidgetKit
+import UIKit
 
 enum BcvNotificationManager {
-    static let taskIdentifier = "com.carlitos.valoMobile.bcvrefresh"
+    /// Lee dinámicamente el identificador real del Info.plist firmado (100% compatible con re-firmado de SideStore / AltStore)
+    static var refreshTaskIdentifier: String {
+        if let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String],
+           let first = permitted.first, !first.isEmpty {
+            return first
+        }
+        let bundleId = Bundle.main.bundleIdentifier ?? "com.carlitos.valoMobile"
+        return "\(bundleId).bcvrefresh"
+    }
 
-    static func registerBackgroundTask() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: taskIdentifier, using: nil) { task in
-            guard let refreshTask = task as? BGAppRefreshTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
-            handleAppRefresh(task: refreshTask)
+    /// Identificador del daemon de red en segundo plano (nsurlsessiond)
+    static var urlSessionIdentifier: String {
+        let bundleId = Bundle.main.bundleIdentifier ?? "com.carlitos.valoMobile"
+        return "\(bundleId).bcvdaemon"
+    }
+
+    /// Intervalo inteligente según ventana de publicación del BCV (hora de Caracas)
+    static func nextCheckIntervalSeconds(from now: Date = Date()) -> TimeInterval {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = ValoAPIService.caracasTimeZone
+        let weekday = cal.component(.weekday, from: now) // 1 = Dom, 2 = Lun ... 6 = Vie, 7 = Sáb
+        let hour = cal.component(.hour, from: now)
+
+        let isWeekday = (2...6).contains(weekday)
+        if isWeekday && (12..<21).contains(hour) {
+            // Ventana principal en la que el BCV publica la tasa del siguiente día hábil (12:00 m a 8:59 p.m. VET)
+            return 15 * 60
+        } else if isWeekday && (7..<12).contains(hour) {
+            return 25 * 60
+        } else {
+            return 45 * 60
         }
     }
 
+    /// Programa ambos motores nativos de iOS: BGAppRefreshTask + URLSession Background Daemon (nsurlsessiond)
     static func scheduleNextRefresh() {
-        guard SharedStorage.notificationsEnabled else { return }
-        let request = BGAppRefreshTaskRequest(identifier: taskIdentifier)
-        // Solicitar chequeo periódico (~30 min como ventana mínima sugerida a iOS)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+        guard SharedStorage.notificationsEnabled else {
+            BcvBackgroundDaemon.shared.cancelPendingTasks()
+            BGTaskScheduler.shared.cancelAllTaskRequests()
+            SharedStorage.backgroundScheduleStatusText = "Desactivado por el usuario"
+            return
+        }
+
+        // Asegurar que la sesión background esté inicializada con su delegado
+        BcvBackgroundDaemon.shared.activateAndScheduleNext()
+
+        let interval = nextCheckIntervalSeconds()
+        let request = BGAppRefreshTaskRequest(identifier: refreshTaskIdentifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
         do {
             try BGTaskScheduler.shared.submit(request)
+            let mins = Int(interval / 60)
+            SharedStorage.backgroundScheduleStatusText = "Activo (ciclo cada ~\(mins) min)"
         } catch {
-            // En simulador o si ya está encolada no interrumpe ejecución
+            // Aunque BGTaskScheduler sea restringido o ya esté encolado, nsurlsessiond sigue respaldando el chequeo
+            SharedStorage.backgroundScheduleStatusText = "Daemon de red activo"
+        }
+    }
+
+    /// Ejecutado cuando SwiftUI despierta la escena mediante .backgroundTask(.appRefresh(...))
+    static func handleSwiftUIAppRefresh() async {
+        scheduleNextRefresh()
+        await performBackgroundRateCheck(preloadedDolarVzlaData: nil, origin: "AppRefresh")
+    }
+
+    /// Procesa datos descargados o consulta en vivo, dispara la notificación si hay nueva tasa y actualiza Widgets
+    static func performBackgroundRateCheck(preloadedDolarVzlaData: Data?, origin: String) async {
+        var updatedSnapshot: RateSnapshot? = nil
+
+        if let data = preloadedDolarVzlaData, !data.isEmpty {
+            updatedSnapshot = ValoAPIService.applyDolarVzlaJSON(data)
+        }
+
+        if updatedSnapshot == nil {
+            updatedSnapshot = await ValoAPIService.fetchLiveRates()
+        }
+
+        if let snap = updatedSnapshot {
+            SharedStorage.lastBackgroundCheckText = "\(ValoAPIService.venezuelaTimestampString()) (\(origin))"
+            await checkAndNotifyIfNewRate(snap)
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
@@ -53,13 +114,16 @@ enum BcvNotificationManager {
         let granted = await requestPermissionIfNeeded()
         guard granted else { return }
 
-        await postSimpleRateNotification(
+        let delivered = await postSimpleRateNotification(
             usd: snapshot.tasaNuevaUsd,
             eur: snapshot.tasaNuevaEur,
             vigencia: snapshot.tasaNuevaFechaTexto.isEmpty ? "Próximo Día" : snapshot.tasaNuevaFechaTexto,
-            identifier: "bcv_new_rate_\(snapshot.tasaNuevaRawDate)"
+            identifier: "bcv_new_rate_\(snapshot.tasaNuevaRawDate)",
+            immediate: true
         )
-        SharedStorage.lastNotifiedBcvDate = snapshot.tasaNuevaRawDate
+        if delivered {
+            SharedStorage.lastNotifiedBcvDate = snapshot.tasaNuevaRawDate
+        }
     }
 
     static func sendTestNotification(snapshot: RateSnapshot) async -> Bool {
@@ -70,16 +134,23 @@ enum BcvNotificationManager {
         let eurSample = snapshot.hayTasaNueva && snapshot.tasaNuevaEur > 0 ? snapshot.tasaNuevaEur : (snapshot.bcvEur > 0 ? snapshot.bcvEur : 822.45)
         let vigencia = snapshot.hayTasaNueva && !snapshot.tasaNuevaFechaTexto.isEmpty ? snapshot.tasaNuevaFechaTexto : "Mañana (Prueba)"
 
-        await postSimpleRateNotification(
+        return await postSimpleRateNotification(
             usd: usdSample,
             eur: eurSample,
             vigencia: vigencia,
-            identifier: "bcv_test_\(Int(Date().timeIntervalSince1970))"
+            identifier: "bcv_test_\(Int(Date().timeIntervalSince1970))",
+            immediate: false
         )
-        return true
     }
 
-    private static func postSimpleRateNotification(usd: Double, eur: Double, vigencia: String, identifier: String) async {
+    @discardableResult
+    private static func postSimpleRateNotification(
+        usd: Double,
+        eur: Double,
+        vigencia: String,
+        identifier: String,
+        immediate: Bool
+    ) async -> Bool {
         let content = UNMutableNotificationContent()
         content.title = "✨ Nueva Tasa BCV Publicada"
         // Formato simple solicitado por el usuario: XXX,XX (2 decimales)
@@ -91,25 +162,160 @@ enum BcvNotificationManager {
             content.body = "\(vigencia): Dólar Bs. \(usdSimple)"
         }
         content.sound = .default
+        content.interruptionLevel = .active
 
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        // En segundo plano usamos trigger: nil para entrega inmediata a través de usernoted antes de que iOS suspenda el proceso
+        let trigger: UNNotificationTrigger? = immediate ? nil : UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-        try? await UNUserNotificationCenter.current().add(request)
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+// MARK: - Daemon Diferido de Red (nsurlsessiond) para Chequeo BCV sin Servidor Push (Compatible con SideStore)
+
+final class BcvBackgroundDaemon: NSObject, URLSessionDownloadDelegate {
+    static let shared = BcvBackgroundDaemon()
+
+    private let stateLock = NSLock()
+    private var latestPayload: Data?
+    private var processingTask: Task<Void, Never>?
+    private var wakeupContinuation: CheckedContinuation<Void, Never>?
+
+    private lazy var backgroundSession: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: BcvNotificationManager.urlSessionIdentifier)
+        config.isDiscretionary = false
+        config.sessionSendsLaunchEvents = true
+        config.waitsForConnectivity = true
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        config.timeoutIntervalForRequest = 25
+        config.timeoutIntervalForResource = 60 * 60 * 12
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
+    /// Inicializa la sesión y encola la próxima descarga diferida en nsurlsessiond si no hay una próxima vigente
+    func activateAndScheduleNext(forceReplace: Bool = false) {
+        guard SharedStorage.notificationsEnabled else { return }
+        let session = backgroundSession
+
+        session.getAllTasks { tasks in
+            let now = Date()
+            let interval = BcvNotificationManager.nextCheckIntervalSeconds(from: now)
+            let targetDate = now.addingTimeInterval(interval)
+
+            if !forceReplace {
+                let hasValidPending = tasks.contains { t in
+                    (t.state == .running || t.state == .suspended) &&
+                    (t.earliestBeginDate == nil || t.earliestBeginDate! <= now.addingTimeInterval(interval + 15 * 60))
+                }
+                if hasValidPending {
+                    return
+                }
+            }
+
+            for t in tasks {
+                t.cancel()
+            }
+
+            guard let url = URL(string: "https://rates.dolarvzla.com/bcv/current.json?bg=\(Int(targetDate.timeIntervalSince1970))") else {
+                return
+            }
+
+            var req = URLRequest(url: url)
+            req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+            let downloadTask = session.downloadTask(with: req)
+            downloadTask.earliestBeginDate = targetDate
+            downloadTask.countOfBytesClientExpectsToSend = 200
+            downloadTask.countOfBytesClientExpectsToReceive = 1024
+            downloadTask.resume()
+        }
     }
 
-    private static func handleAppRefresh(task: BGAppRefreshTask) {
-        scheduleNextRefresh()
+    func cancelPendingTasks() {
+        backgroundSession.getAllTasks { tasks in
+            for t in tasks { t.cancel() }
+        }
+    }
 
-        let fetchTask = Task {
-            let updated = await ValoAPIService.fetchLiveRates()
-            await checkAndNotifyIfNewRate(updated)
-            WidgetCenter.shared.reloadAllTimelines()
-            task.setTaskCompleted(success: true)
+    /// Mantiene viva la escena SwiftUI durante .backgroundTask(.urlSession(...)) hasta procesar el JSON y emitir la alerta
+    func handleWakeupEvents() async {
+        _ = backgroundSession
+
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            stateLock.lock()
+            // Si había una continuación previa colgada, liberarla primero
+            let old = wakeupContinuation
+            wakeupContinuation = cont
+            stateLock.unlock()
+            old?.resume()
+
+            // Salvaguarda máxima de 22s para devolver siempre el control a iOS a tiempo
+            Task {
+                try? await Task.sleep(nanoseconds: 22_000_000_000)
+                self.resumeWakeupIfNeeded()
+            }
+        }
+    }
+
+    private func resumeWakeupIfNeeded() {
+        stateLock.lock()
+        let cont = wakeupContinuation
+        wakeupContinuation = nil
+        stateLock.unlock()
+        cont?.resume()
+    }
+
+    // MARK: - URLSessionDownloadDelegate
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        // Leer los ~200 bytes inmediatamente antes de que URLSession elimine el archivo temporal
+        if let data = try? Data(contentsOf: location), !data.isEmpty {
+            stateLock.lock()
+            latestPayload = data
+            stateLock.unlock()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        // Si la tarea fue cancelada manualmente para reprogramar, no disparar ciclo
+        if let urlErr = error as? URLError, urlErr.code == .cancelled {
+            return
         }
 
-        task.expirationHandler = {
-            fetchTask.cancel()
-            task.setTaskCompleted(success: false)
+        stateLock.lock()
+        let data = latestPayload
+        latestPayload = nil
+        stateLock.unlock()
+
+        let work = Task {
+            await BcvNotificationManager.performBackgroundRateCheck(preloadedDolarVzlaData: data, origin: "Auto")
+            if SharedStorage.notificationsEnabled {
+                self.activateAndScheduleNext(forceReplace: true)
+            }
+        }
+
+        stateLock.lock()
+        processingTask = work
+        stateLock.unlock()
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        stateLock.lock()
+        let work = processingTask
+        stateLock.unlock()
+
+        Task {
+            await work?.value
+            if SharedStorage.notificationsEnabled {
+                self.activateAndScheduleNext(forceReplace: false)
+            }
+            self.resumeWakeupIfNeeded()
         }
     }
 }

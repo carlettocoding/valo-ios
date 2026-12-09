@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import UIKit
 
 // MARK: - Manejador Ligero de Notificaciones en Primer Plano (Sin UIApplicationDelegate para no interferir con WindowScene / AssistiveTouch)
 
@@ -22,7 +23,6 @@ struct ValoApp: App {
 
     init() {
         UNUserNotificationCenter.current().delegate = ForegroundNotificationDelegate.shared
-        BcvNotificationManager.registerBackgroundTask()
     }
 
     var body: some Scene {
@@ -43,12 +43,21 @@ struct ValoApp: App {
                     switch newPhase {
                     case .active:
                         Task { await store.refreshRates(force: false) }
-                    case .background:
+                        if store.notificationsEnabled {
+                            BcvNotificationManager.scheduleNextRefresh()
+                        }
+                    case .inactive, .background:
                         BcvNotificationManager.scheduleNextRefresh()
                     default:
                         break
                     }
                 }
+        }
+        .backgroundTask(.appRefresh(BcvNotificationManager.refreshTaskIdentifier)) {
+            await BcvNotificationManager.handleSwiftUIAppRefresh()
+        }
+        .backgroundTask(.urlSession(BcvNotificationManager.urlSessionIdentifier)) {
+            await BcvBackgroundDaemon.shared.handleWakeupEvents()
         }
     }
 }
@@ -190,6 +199,16 @@ struct SettingsIconBox: View {
 struct SettingsSheetView: View {
     @Bindable var store: ValoStore
     @Environment(\.dismiss) private var dismiss
+    @State private var bgStatusText: String = SharedStorage.backgroundScheduleStatusText
+    @State private var lastBgCheckText: String = SharedStorage.lastBackgroundCheckText
+
+    private var systemBgAvailable: Bool {
+        UIApplication.shared.backgroundRefreshStatus == .available
+    }
+
+    private var isLowPower: Bool {
+        ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
 
     var body: some View {
         NavigationStack {
@@ -216,6 +235,45 @@ struct SettingsSheetView: View {
                             SettingsIconBox(systemName: "bell.badge.fill", color: .red)
                         }
                     }
+                    .onChange(of: store.notificationsEnabled) { _, _ in
+                        BcvNotificationManager.scheduleNextRefresh()
+                        bgStatusText = SharedStorage.backgroundScheduleStatusText
+                    }
+
+                    if store.notificationsEnabled {
+                        LabeledContent("Motor en 2.º plano") {
+                            Text(systemBgAvailable ? bgStatusText : "Pausado por iOS")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(systemBgAvailable ? .green : .orange)
+                        }
+
+                        LabeledContent("Último chequeo auto") {
+                            Text(lastBgCheckText)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if !systemBgAvailable || isLowPower {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label(
+                                    isLowPower
+                                        ? "El Modo Ahorro de Batería reduce las consultas en segundo plano de iOS."
+                                        : "'Actualizar en 2.º plano' está desactivado en Ajustes de iOS.",
+                                    systemImage: "exclamationmark.triangle.fill"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+
+                                Button("Abrir Ajustes de iOS") {
+                                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                                        UIApplication.shared.open(url)
+                                    }
+                                }
+                                .font(.caption.weight(.bold))
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
 
                     ValoPrimaryButton(
                         title: "Probar notificación ahora",
@@ -233,7 +291,7 @@ struct SettingsSheetView: View {
                 } header: {
                     Text("Notificaciones del BCV")
                 } footer: {
-                    Text("iOS consulta periódicamente las publicaciones del BCV y muestra una alerta cuando se emite la tasa del siguiente día hábil.")
+                    Text("Valo programa chequeos automáticos cada ~15 min en horario de publicación del BCV. Importante en iOS: deja la app minimizada normalmente (si la cierras deslizándola hacia arriba en el selector de apps, iOS pausa las tareas en segundo plano hasta que vuelvas a abrirla).")
                 }
 
                 Section("Acerca de Valo") {
@@ -260,6 +318,11 @@ struct SettingsSheetView: View {
                     Button("Listo") { dismiss() }
                         .fontWeight(.semibold)
                 }
+            }
+            .onAppear {
+                BcvNotificationManager.scheduleNextRefresh()
+                bgStatusText = SharedStorage.backgroundScheduleStatusText
+                lastBgCheckText = SharedStorage.lastBackgroundCheckText
             }
         }
     }
