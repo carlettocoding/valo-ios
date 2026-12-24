@@ -385,17 +385,19 @@ final class MercadoProViewModel {
     var showTextResultsCard: Bool = false
 
     init() {
+        var loadedState: MercadoPersistedState
         if let data = UserDefaults.standard.data(forKey: Self.storageKey),
            let decoded = try? JSONDecoder().decode(MercadoPersistedState.self, from: data) {
-            self.state = decoded
+            loadedState = decoded
         } else {
-            self.state = MercadoPersistedState()
+            loadedState = MercadoPersistedState()
         }
         if let globalSizeRaw = UserDefaults.standard.string(forKey: "valo_ios_global_text_size"),
            let globalMode = MercadoTextSizeMode(rawValue: globalSizeRaw) {
-            self.state.textSize = globalMode
+            loadedState.textSize = globalMode
         }
         let storedPin = UserDefaults.standard.string(forKey: Self.pinStorageKey) ?? ""
+        self.state = loadedState
         self.savedPin = storedPin
         self.isPinUnlocked = !storedPin.isEmpty
     }
