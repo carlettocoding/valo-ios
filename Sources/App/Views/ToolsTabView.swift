@@ -60,21 +60,25 @@ struct ToolsTabView: View {
                     }
 
                     NavigationLink {
-                        ShoppingListToolView(store: store)
+                        ShoppingHubToolView(store: store)
                     } label: {
                         HStack(spacing: 12) {
-                            SettingsIconBox(systemName: "cart.fill", color: .purple)
+                            SettingsIconBox(systemName: "barcode.viewfinder", color: .purple)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Lista de Compras y Presupuesto")
-                                    .font(.body.weight(.semibold))
-                                Text("Suma artículos en vivo con control de presupuesto")
+                                HStack(spacing: 6) {
+                                    Text("Mercado y Lista de Compras")
+                                        .font(.body.weight(.semibold))
+                                    Text("PRO · Beta")
+                                        .font(.caption2.weight(.heavy))
+                                        .foregroundStyle(.orange)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.orange.opacity(0.16), in: Capsule())
+                                }
+                                Text("Escáner EAN, comparador de 28+ comercios y presupuesto")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Text("\(store.shopping.items.count)")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
                         }
                     }
 
@@ -103,13 +107,15 @@ struct ToolsTabView: View {
 // MARK: - Herramienta 2: Comparador de Precios
 
 enum CompModeB: String, CaseIterable, Identifiable {
-    case usdBcv = "Dólar BCV"
-    case eurBcv = "Euro BCV"
+    case usdBcv = "USD BCV"
+    case eurBcv = "EUR BCV"
+    case promedio = "Promedio"
+    case propia = "Propia"
     case bsDirecto = "Monto Bs"
     var id: String { rawValue }
     var symbol: String {
         switch self {
-        case .usdBcv: return "$"
+        case .usdBcv, .promedio, .propia: return "$"
         case .eurBcv: return "€"
         case .bsDirecto: return "Bs"
         }
@@ -122,18 +128,25 @@ struct PriceComparatorToolView: View {
     @State private var ofertaAText: String = ""
     @State private var ofertaBText: String = ""
     @State private var modeB: CompModeB = .usdBcv
+    @State private var customRateBText: String = ""
 
     var body: some View {
         let valA = MathEvaluator.evaluate(ofertaAText)
         let valB = MathEvaluator.evaluate(ofertaBText)
         let usdBcv = store.activeUsdRate
         let eurBcv = store.activeEurRate
+        let promRate = store.promedioRate
+        let typedCustomB = MathEvaluator.evaluate(customRateBText)
+        let fallbackCustom = MathEvaluator.evaluate(store.customRateText)
+        let customRateB = typedCustomB > 0 ? typedCustomB : (fallbackCustom > 0 ? fallbackCustom : usdBcv)
         let usdt = store.snapshot.usdtP2p > 0 ? store.snapshot.usdtP2p : usdBcv
 
         let bsB: Double = {
             switch modeB {
             case .usdBcv: return valB * usdBcv
             case .eurBcv: return valB * eurBcv
+            case .promedio: return valB * promRate
+            case .propia: return valB * customRateB
             case .bsDirecto: return valB
             }
         }()
@@ -153,12 +166,24 @@ struct PriceComparatorToolView: View {
             }
 
             Section {
-                Picker("Referencia Oficial", selection: $modeB) {
+                Picker("Referencia", selection: $modeB) {
                     ForEach(CompModeB.allCases) { m in
                         Text(m.rawValue).tag(m)
                     }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
+
+                if modeB == .propia {
+                    HStack {
+                        Text("Tasa personalizada (Bs)")
+                        Spacer()
+                        TextField("Ej. 980,00", text: $customRateBText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .font(.headline.monospacedDigit())
+                            .focused($isInputFocused)
+                    }
+                }
 
                 HStack {
                     Text("Precio (\(modeB.symbol))")
@@ -211,11 +236,18 @@ struct PriceComparatorToolView: View {
                         switch modeB {
                         case .usdBcv: return usdBcv > 0 ? "Máx. $\(ValoFormat.simple(maxBs / usdBcv)) BCV" : "--"
                         case .eurBcv: return eurBcv > 0 ? "Máx. €\(ValoFormat.simple(maxBs / eurBcv)) BCV" : "--"
+                        case .promedio: return promRate > 0 ? "Máx. $\(ValoFormat.simple(maxBs / promRate)) Prom." : "--"
+                        case .propia: return customRateB > 0 ? "Máx. $\(ValoFormat.simple(maxBs / customRateB)) Propia" : "--"
                         case .bsDirecto: return "Máx. \(ValoFormat.bs(maxBs, maxDecimals: 2))"
                         }
                     }()
                     LabeledContent("Punto de equilibrio", value: breakevenText)
                 }
+            }
+        }
+        .onAppear {
+            if customRateBText.isEmpty && !store.customRateText.isEmpty {
+                customRateBText = store.customRateText
             }
         }
         .listStyle(.insetGrouped)
@@ -238,6 +270,7 @@ struct MixedChangeToolView: View {
     @Bindable var store: ValoStore
     @FocusState private var isInputFocused: Bool
     @State private var rateMode: RateOption = .dolar
+    @State private var customRateText: String = ""
     @State private var totalUsdText: String = ""
     @State private var totalBsText: String = ""
     @State private var receivedUsdText: String = ""
@@ -246,8 +279,14 @@ struct MixedChangeToolView: View {
 
     private var activeRate: Double {
         switch rateMode {
+        case .euro: return store.activeEurRate
         case .promedio: return store.promedioRate
         case .usdt: return store.snapshot.usdtP2p
+        case .propia:
+            let typed = MathEvaluator.evaluate(customRateText)
+            if typed > 0 { return typed }
+            let globalCustom = MathEvaluator.evaluate(store.customRateText)
+            return globalCustom > 0 ? globalCustom : store.activeUsdRate
         default: return store.activeUsdRate
         }
     }
@@ -266,14 +305,40 @@ struct MixedChangeToolView: View {
         List {
             Section("Tasa y Total de la Cuenta") {
                 Picker("Tasa", selection: $rateMode) {
-                    Text("💵 BCV").tag(RateOption.dolar)
-                    Text("⚖️ Promedio").tag(RateOption.promedio)
-                    Text("🪙 USDT").tag(RateOption.usdt)
+                    Text("BCV").tag(RateOption.dolar)
+                    Text("EUR").tag(RateOption.euro)
+                    Text("Prom").tag(RateOption.promedio)
+                    Text("USDT").tag(RateOption.usdt)
+                    Text("Propia").tag(RateOption.propia)
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: rateMode) { _, _ in
+                    if rateMode == .propia && customRateText.isEmpty && !store.customRateText.isEmpty {
+                        customRateText = store.customRateText
+                    }
                     if billUsd > 0 && activeRate > 0 {
                         totalBsText = ValoFormat.bankAmount(billUsd * activeRate)
+                    }
+                }
+
+                if rateMode == .propia {
+                    HStack {
+                        Text("Tasa personalizada (Bs)")
+                        Spacer()
+                        TextField("Ej. 960,00", text: Binding(
+                            get: { customRateText },
+                            set: { val in
+                                customRateText = val
+                                let r = activeRate
+                                if billUsd > 0 && r > 0 {
+                                    totalBsText = ValoFormat.bankAmount(billUsd * r)
+                                }
+                            }
+                        ))
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .font(.headline.monospacedDigit())
+                        .focused($isInputFocused)
                     }
                 }
 
@@ -445,6 +510,11 @@ struct ShoppingListToolView: View {
         case .euro: return store.activeEurRate
         case .promedio: return store.promedioRate
         case .usdt: return store.snapshot.usdtP2p
+        case .propia:
+            let typed = MathEvaluator.evaluate(store.shopping.customRateText ?? "")
+            if typed > 0 { return typed }
+            let globalCustom = MathEvaluator.evaluate(store.customRateText)
+            return globalCustom > 0 ? globalCustom : store.activeUsdRate
         default: return store.activeUsdRate
         }
     }
@@ -503,14 +573,37 @@ struct ShoppingListToolView: View {
 
                     Picker("Tasa", selection: Binding(
                         get: { store.shopping.rateOption },
-                        set: { store.shopping.rateOption = $0; store.persistShopping() }
+                        set: { newOpt in
+                            store.shopping.rateOption = newOpt
+                            if newOpt == .propia && (store.shopping.customRateText ?? "").isEmpty && !store.customRateText.isEmpty {
+                                store.shopping.customRateText = store.customRateText
+                            }
+                            store.persistShopping()
+                        }
                     )) {
-                        Text("💵 BCV").tag(RateOption.dolar)
-                        Text("💶 EUR").tag(RateOption.euro)
-                        Text("⚖️ Prom").tag(RateOption.promedio)
-                        Text("🪙 USDT").tag(RateOption.usdt)
+                        Text("BCV").tag(RateOption.dolar)
+                        Text("EUR").tag(RateOption.euro)
+                        Text("Prom").tag(RateOption.promedio)
+                        Text("USDT").tag(RateOption.usdt)
+                        Text("Propia").tag(RateOption.propia)
                     }
                     .pickerStyle(.segmented)
+
+                    if store.shopping.rateOption == .propia {
+                        HStack {
+                            Text("Tasa personalizada (Bs)")
+                                .font(.subheadline)
+                            Spacer()
+                            TextField("Ej. 975,00", text: Binding(
+                                get: { store.shopping.customRateText ?? "" },
+                                set: { store.shopping.customRateText = $0; store.persistShopping() }
+                            ))
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .font(.body.weight(.bold).monospacedDigit())
+                            .focused($isInputFocused)
+                        }
+                    }
 
                     HStack {
                         Text("Presupuesto máx. (\(symbol))")
@@ -666,8 +759,6 @@ struct ShoppingListToolView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Compras")
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if isInputFocused {

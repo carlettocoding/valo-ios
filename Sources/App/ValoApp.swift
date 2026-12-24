@@ -294,8 +294,10 @@ struct SettingsSheetView: View {
                     Text("Valo programa chequeos automáticos cada ~15 min en horario de publicación del BCV. Importante en iOS: deja la app minimizada normalmente (si la cierras deslizándola hacia arriba en el selector de apps, iOS pausa las tareas en segundo plano hasta que vuelvas a abrirla).")
                 }
 
-                Section("Acerca de Valo") {
-                    LabeledContent("Versión", value: "v1.9.0 (Alpha SwiftUI)")
+                Section("Acerca de Valo iOS") {
+                    let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.9.0"
+                    let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+                    LabeledContent("Versión", value: "v\(appVersion) (Build \(appBuild) • Alpha SwiftUI)")
                     LabeledContent("Desarrollado por", value: "Carlitos :p")
                     if let url = URL(string: "https://github.com/carlettocoding/valo-ios") {
                         Link(destination: url) {

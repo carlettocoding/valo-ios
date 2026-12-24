@@ -206,14 +206,55 @@ enum ValoAPIService {
         return Calendar(identifier: .gregorian).date(from: comps)
     }
 
-    private static func formatVigenciaLabel(_ dateStr: String) -> String {
+    private static let weekdaysEs = ["", "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+
+    private static let officialSudebanNonBankingDates: Set<String> = [
+        // 2026 (Cronograma Oficial SUDEBAN)
+        "2026-01-01", "2026-01-12", "2026-01-19", "2026-02-16", "2026-02-17",
+        "2026-03-19", "2026-04-02", "2026-04-03", "2026-05-01", "2026-05-18",
+        "2026-06-08", "2026-06-24", "2026-06-29", "2026-07-24", "2026-09-14",
+        "2026-10-12", "2026-10-26", "2026-11-23", "2026-12-14", "2026-12-24",
+        "2026-12-25", "2026-12-31",
+        // 2027 (Cronograma Oficial SUDEBAN)
+        "2027-01-01", "2027-01-11", "2027-01-18", "2027-02-08", "2027-02-09",
+        "2027-03-19", "2027-03-25", "2027-03-26", "2027-04-19", "2027-05-01",
+        "2027-05-10", "2027-05-31", "2027-06-24", "2027-06-28", "2027-07-05",
+        "2027-07-24", "2027-10-12", "2027-10-25", "2027-11-01", "2027-11-22",
+        "2027-12-13", "2027-12-24", "2027-12-25", "2027-12-31"
+    ]
+
+    private static let fixedNationalMonthDays: Set<String> = [
+        "01-01", "03-19", "04-19", "05-01", "06-24", "07-05", "07-24", "10-12", "12-24", "12-25", "12-31"
+    ]
+
+    /// Verifica en memoria si una fecha en horario de Caracas es día hábil bancario BCV / SUDEBAN
+    static func isVenezuelaBankingDay(_ date: Date = Date()) -> Bool {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = caracasTimeZone
+        let weekday = cal.component(.weekday, from: date) // 1 = Dom, 7 = Sáb
+        if weekday == 1 || weekday == 7 {
+            return false
+        }
+        let iso = venezuelaDateString(date)
+        if officialSudebanNonBankingDates.contains(iso) {
+            return false
+        }
+        let md = String(iso.suffix(5))
+        if fixedNationalMonthDays.contains(md) {
+            return false
+        }
+        return true
+    }
+
+    static func formatVigenciaLabel(_ dateStr: String) -> String {
         guard let dateObj = parseLocalNoonDate(dateStr) else { return "Próximo Día" }
         let cal = Calendar(identifier: .gregorian)
-        let weekday = cal.component(.weekday, from: dateObj) // 2 = Lunes
+        let weekday = cal.component(.weekday, from: dateObj) // 1 = Dom ... 7 = Sáb
         let day = cal.component(.day, from: dateObj)
         let month = cal.component(.month, from: dateObj)
         let dm = String(format: "%02d/%02d", day, month)
-        return (weekday == 2) ? "Lunes \(dm)" : "Mañana \(dm)"
+        let dayName = (1...7).contains(weekday) ? weekdaysEs[weekday] : "Fecha"
+        return "\(dayName) \(dm)"
     }
 
     // DTOs privados

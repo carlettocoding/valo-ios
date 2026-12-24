@@ -226,20 +226,31 @@ struct PagoMovilAccount: Identifiable, Codable, Equatable {
     var phonePrefix: String // 0412, 0422, 0414, 0424, 0416, 0426
     var phoneNumber: String // 7 dígitos
     var alias: String
+    var beneficiary: String? = nil
 
     var cleanDoc: String { "\(docType)\(docNumber.filter(\.isNumber))" }
     var readableDoc: String { "\(docType)-\(docNumber.filter(\.isNumber))" }
     var cleanPhone: String { "\(phonePrefix)\(phoneNumber.filter(\.isNumber))" }
     var readablePhone: String { "\(phonePrefix)-\(phoneNumber.filter(\.isNumber))" }
     var bankFullLabel: String { "\(bankCode) - \(bankName)" }
+    var cleanBeneficiary: String {
+        let noDigits = (beneficiary ?? "").filter { !$0.isNumber }
+        let collapsed = noDigits.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        return String(collapsed.prefix(42))
+    }
 
     func formattedOutputs(includeAmount: Bool, amountBs: Double) -> (readable: String, bankPlain: String) {
         var readableLines: [String] = [
-            "Datos de Pago Móvil",
+            "Datos de Pago Móvil"
+        ]
+        if !cleanBeneficiary.isEmpty {
+            readableLines.append("Beneficiario: \(cleanBeneficiary)")
+        }
+        readableLines.append(contentsOf: [
             "Banco: \(bankFullLabel)",
             "Cédula/RIF: \(readableDoc)",
             "Teléfono: \(readablePhone)"
-        ]
+        ])
         var plainLines: [String] = [
             bankCode,
             cleanDoc,
@@ -250,6 +261,10 @@ struct PagoMovilAccount: Identifiable, Codable, Equatable {
             let amtStr = ValoFormat.bankAmount(amountBs)
             readableLines.append("Monto: \(amtStr) Bs")
             plainLines.append(amtStr)
+        }
+
+        if !cleanBeneficiary.isEmpty {
+            plainLines.append(cleanBeneficiary)
         }
 
         return (readableLines.joined(separator: "\n"), plainLines.joined(separator: "\n"))
@@ -276,6 +291,7 @@ struct ShoppingItem: Identifiable, Codable, Equatable {
 
 struct ShoppingState: Codable, Equatable {
     var rateOption: RateOption = .dolar
+    var customRateText: String? = nil
     var budgetText: String = ""
     var items: [ShoppingItem] = []
 }

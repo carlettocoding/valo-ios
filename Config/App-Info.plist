@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>es</string>
 	<key>CFBundleDisplayName</key>
-	<string>Valo</string>
+	<string>Valo iOS</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -62,6 +62,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Valo utiliza la cámara para escanear códigos de barras (EAN / UPC) y comparar precios de productos en supermercados.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

@@ -21,21 +21,24 @@ enum BcvNotificationManager {
         return "\(bundleId).bcvdaemon"
     }
 
-    /// Intervalo inteligente según ventana de publicación del BCV (hora de Caracas)
+    /// Intervalo inteligente según ventana de publicación del BCV y calendario bancario SUDEBAN (hora de Caracas)
     static func nextCheckIntervalSeconds(from now: Date = Date()) -> TimeInterval {
+        // En fines de semana o feriados bancarios/nacionales (ej. 24/12, 25/12, 31/12, Lunes Bancarios), no hay mesas de cambio
+        guard ValoAPIService.isVenezuelaBankingDay(now) else {
+            return 3 * 60 * 60
+        }
+
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = ValoAPIService.caracasTimeZone
-        let weekday = cal.component(.weekday, from: now) // 1 = Dom, 2 = Lun ... 6 = Vie, 7 = Sáb
         let hour = cal.component(.hour, from: now)
 
-        let isWeekday = (2...6).contains(weekday)
-        if isWeekday && (12..<21).contains(hour) {
-            // Ventana principal en la que el BCV publica la tasa del siguiente día hábil (12:00 m a 8:59 p.m. VET)
+        if (12..<21).contains(hour) {
+            // Ventana principal en días hábiles bancarios en la que el BCV publica la próxima tasa (12:00 m a 8:59 p.m. VET)
             return 15 * 60
-        } else if isWeekday && (7..<12).contains(hour) {
+        } else if (7..<12).contains(hour) {
             return 25 * 60
         } else {
-            return 45 * 60
+            return 60 * 60
         }
     }
 
@@ -132,14 +135,20 @@ enum BcvNotificationManager {
 
         let usdSample = snapshot.hayTasaNueva && snapshot.tasaNuevaUsd > 0 ? snapshot.tasaNuevaUsd : (snapshot.bcvUsd > 0 ? snapshot.bcvUsd : 758.20)
         let eurSample = snapshot.hayTasaNueva && snapshot.tasaNuevaEur > 0 ? snapshot.tasaNuevaEur : (snapshot.bcvEur > 0 ? snapshot.bcvEur : 822.45)
-        let vigencia = snapshot.hayTasaNueva && !snapshot.tasaNuevaFechaTexto.isEmpty ? snapshot.tasaNuevaFechaTexto : "Mañana (Prueba)"
+        let activeDateStr = snapshot.hayTasaNueva && !snapshot.tasaNuevaRawDate.isEmpty
+            ? snapshot.tasaNuevaRawDate
+            : ValoAPIService.venezuelaDateString()
+        let vigencia = snapshot.hayTasaNueva && !snapshot.tasaNuevaFechaTexto.isEmpty
+            ? snapshot.tasaNuevaFechaTexto
+            : ValoAPIService.formatVigenciaLabel(activeDateStr)
 
         return await postSimpleRateNotification(
             usd: usdSample,
             eur: eurSample,
             vigencia: vigencia,
             identifier: "bcv_test_\(Int(Date().timeIntervalSince1970))",
-            immediate: false
+            immediate: false,
+            isTest: true
         )
     }
 
@@ -149,17 +158,18 @@ enum BcvNotificationManager {
         eur: Double,
         vigencia: String,
         identifier: String,
-        immediate: Bool
+        immediate: Bool,
+        isTest: Bool = false
     ) async -> Bool {
         let content = UNMutableNotificationContent()
-        content.title = "✨ Nueva Tasa BCV Publicada"
-        // Formato simple solicitado por el usuario: XXX,XX (2 decimales)
+        content.title = isTest ? "🧪 [Prueba] Nueva Tasa BCV Publicada" : "✨ Nueva Tasa BCV Publicada"
+        // Formato simple solicitado por el usuario: XXX,XX (2 decimales) y día exacto de la tasa (sin etiqueta 'Mañana')
         let usdSimple = ValoFormat.simple(usd)
         if eur > 0 {
             let eurSimple = ValoFormat.simple(eur)
-            content.body = "\(vigencia): Dólar Bs. \(usdSimple) • Euro Bs. \(eurSimple)"
+            content.body = "Tasa del \(vigencia): Dólar Bs. \(usdSimple) • Euro Bs. \(eurSimple)"
         } else {
-            content.body = "\(vigencia): Dólar Bs. \(usdSimple)"
+            content.body = "Tasa del \(vigencia): Dólar Bs. \(usdSimple)"
         }
         content.sound = .default
         content.interruptionLevel = .active

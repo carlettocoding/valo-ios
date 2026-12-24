@@ -25,5 +25,16 @@ Este documento actúa como la **Fuente de Verdad** del proyecto independiente **
 ## 3. Reglas Financieras y Notificaciones
 
 * **Proveedores:** `rates.dolarvzla.com/bcv/current.json` (fallback `ve.dolarapi.com`) y **CriptoYa** (`criptoya.com/api/binancep2p/USDT/VES/1`). **Prohibido Yadio.**
-* **Notificaciones BCV (`BcvNotificationManager`):** Basadas en `BGAppRefreshTask` (`com.carlitos.valoMobile.bcvrefresh`) + `UNUserNotificationCenter` (compatibles con cuentas gratuitas en SideStore), mostrando las tasas nuevas en **formato simple de 2 decimales (`XXX,XX`)**.
-* **Pago Móvil:** Catálogo completo de **27 bancos SUDEBAN/BCV** diferenciando `0102 - Banco de Venezuela (BDV)` y `0175 - Banco Digital de los Trabajadores (BDT)`, con modos `Solo mis datos` (líneas separadas) y `Datos + Monto`.
+* **Notificaciones BCV (`BcvNotificationManager`):** Doble motor nativo en segundo plano usando modificadores de escena SwiftUI (`.backgroundTask(.appRefresh(...))` + daemon diferido `URLSessionConfiguration.background` / `nsurlsessiond` con `sessionSendsLaunchEvents = true`), 100% compatibles con cuentas gratuitas y re-firmado en SideStore, mostrando las tasas nuevas en **formato simple de 2 decimales (`XXX,XX`)**.
+* **Pago Móvil:** Catálogo completo de **27 bancos SUDEBAN/BCV** diferenciando `0102 - Banco de Venezuela (BDV)` y `0175 - Banco Digital de los Trabajadores (BDT)`, con menús desplegables nativos en línea para documento/prefijo y modos `Solo mis datos` (líneas separadas) y `Datos + Monto`.
+
+---
+
+## 4. Control de Versiones y Módulo de Prueba `Mercado Pro`
+
+* **Versión visible actual:** Mantener `MARKETING_VERSION: "1.9.0"` durante la fase Alpha de adaptación, incrementando `CURRENT_PROJECT_VERSION` en cada compilación (`Build 9`).
+* **Mostrar número de Build en Ajustes:** `SettingsSheetView` en `Sources/App/ValoApp.swift` lee dinámicamente `CFBundleShortVersionString` y `CFBundleVersion` del `Info.plist` para mostrar `v1.9.0 (Build 9 • Alpha SwiftUI)`.
+* **Integración de Prueba `Valo Mercado Pro` (Exclusiva en iOS):**
+  * Ubicada dentro de `Herramientas -> Mercado y Lista de Compras` (`ShoppingHubToolView`), con conmutador instantáneo entre **`✨ Mercado Pro`** y **`📝 Lista Simple`** (offline).
+  * Incluye escáner nativo HD (`AVFoundation` con Zoom `1x/1.5x/2x`, linterna, cambio de lente y enfoque), decodificador de códigos en fotos (`Apple Vision`), conexión en vivo al backend de Cloudflare (`https://valo-mercado.carlettocoding.workers.dev`), catálogo de 28+ cadenas venezolanas + comercios personalizados, vinculador inteligente `?hint=`, guardado colaborativo de precios en D1 (`POST /api/price`) y selector de tamaño de texto **`Aa`** (`Compacto`, `Normal`, `Amplio`, `Extra Grande`).
+  * **Conexión Nativa Directa + Pared de Bloqueo (`X-Valo-Pin`):** La interfaz SwiftUI de `valo-ios` se conecta directamente a la API del Worker sin incrustar la página web, solicitando una sola vez el **PIN de desarrollo** (guardado como Secret en Cloudflare, jamás hardcodeado en el repositorio público de iOS) mientras deja la `📝 Lista Simple` 100% libre y offline.

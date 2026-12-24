@@ -52,6 +52,11 @@ struct QuickPagoMovilSheet: View {
                                         Text("\(acc.readableDoc) • \(acc.readablePhone)\(acc.alias.isEmpty ? "" : " (\(acc.alias))")")
                                             .font(.caption.monospacedDigit())
                                             .foregroundStyle(.secondary)
+                                        if !acc.cleanBeneficiary.isEmpty {
+                                            Text("👤 \(acc.cleanBeneficiary)")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
                                     Spacer()
                                     if store.activePmAccount?.id == acc.id {
@@ -148,10 +153,19 @@ struct PagoMovilToolView: View {
                                     Text("\(acc.readableDoc) • \(acc.readablePhone)")
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
-                                    if !acc.alias.isEmpty {
-                                        Text(acc.alias)
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(.blue)
+                                    if !acc.cleanBeneficiary.isEmpty || !acc.alias.isEmpty {
+                                        HStack(spacing: 6) {
+                                            if !acc.cleanBeneficiary.isEmpty {
+                                                Text("👤 \(acc.cleanBeneficiary)")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            if !acc.alias.isEmpty {
+                                                Text(acc.alias)
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(.blue)
+                                            }
+                                        }
                                     }
                                 }
                                 Spacer()
@@ -319,6 +333,7 @@ struct PagoMovilAccountFormSheet: View {
     @State private var docNumber: String = ""
     @State private var phonePrefix: String = "0412"
     @State private var phoneNumber: String = ""
+    @State private var beneficiary: String = ""
     @State private var alias: String = ""
 
     private let docOptions: [(code: String, label: String)] = [
@@ -424,9 +439,19 @@ struct PagoMovilAccountFormSheet: View {
                     }
                 }
 
-                Section("Etiqueta Opcional") {
-                    TextField("Alias (ej. Personal, Negocio)", text: $alias)
+                Section {
+                    TextField("Beneficiario / Titular (ej. Carlos Pérez)", text: $beneficiary)
                         .focused($isFieldFocused)
+                        .onChange(of: beneficiary) { _, newVal in
+                            let filtered = String(newVal.filter { !$0.isNumber }.prefix(42))
+                            if filtered != newVal { beneficiary = filtered }
+                        }
+                    TextField("Alias interno (ej. Personal, Negocio)", text: $alias)
+                        .focused($isFieldFocused)
+                } header: {
+                    Text("Beneficiario y Etiqueta (Opcionales)")
+                } footer: {
+                    Text("El nombre del beneficiario permite identificar quién recibe el Pago Móvil al compartir o pegar los datos.")
                 }
             }
             .navigationTitle(editingAccount == nil ? "Nueva Cuenta" : "Editar Cuenta")
@@ -457,6 +482,7 @@ struct PagoMovilAccountFormSheet: View {
                     docNumber = acc.docNumber
                     phonePrefix = acc.phonePrefix
                     phoneNumber = acc.phoneNumber
+                    beneficiary = acc.cleanBeneficiary
                     alias = acc.alias
                 }
             }
@@ -466,6 +492,11 @@ struct PagoMovilAccountFormSheet: View {
     private func save() {
         let cleanDoc = String(docNumber.filter(\.isNumber).prefix(10))
         let cleanPhone = String(phoneNumber.filter(\.isNumber).prefix(7))
+        let cleanBenef = beneficiary
+            .filter { !$0.isNumber }
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
         let acc = PagoMovilAccount(
             id: editingAccount?.id ?? UUID().uuidString,
             bankCode: bankCode,
@@ -474,7 +505,8 @@ struct PagoMovilAccountFormSheet: View {
             docNumber: cleanDoc,
             phonePrefix: phonePrefix,
             phoneNumber: cleanPhone,
-            alias: alias.trimmingCharacters(in: .whitespacesAndNewlines)
+            alias: alias.trimmingCharacters(in: .whitespacesAndNewlines),
+            beneficiary: cleanBenef.isEmpty ? nil : String(cleanBenef.prefix(42))
         )
         store.savePmAccount(acc)
         dismiss()

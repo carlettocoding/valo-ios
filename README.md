@@ -12,7 +12,7 @@ Versión nativa para iPhone y iPad de **Valo (`v1.9.0`)**, desarrollada íntegra
 * **🔔 Avisos de Nueva Tasa BCV en Segundo Plano:** Integración con `BGAppRefreshTask` + `UNUserNotificationCenter` compatible con **SideStore** (Apple ID gratuito), notificando en formato simple (`Bs. XXX,XX`) cuando el BCV publica la cotización del siguiente día hábil.
 * **⚖️ Paridad Total con Valo `v1.9.0`:**
   * **Calculadora:** Dólar BCV, Euro BCV, USDT P2P, **Tasa Promedio** (`BCV + USDT`), Tasa Propia, consulta histórica por calendario y copiado inteligente según dirección.
-  * **5 Herramientas:** *Datos de Pago Móvil* (con los **27 bancos SUDEBAN/BCV** diferenciando `0102` BDV y `0175` BDT, y modos *Solo mis datos* vs *Datos + Monto*), *Comparador de Precios*, *Calculadora de Vuelto Mixto*, *Lista de Compras y Presupuesto* y *Proyección Cambiaria* con `Swift Charts`.
+  * **5 Herramientas + Mercado Pro (Beta):** *Datos de Pago Móvil* (con los **27 bancos SUDEBAN/BCV** diferenciando `0102` BDV y `0175` BDT, y modos *Solo mis datos* vs *Datos + Monto*), *Comparador de Precios*, *Calculadora de Vuelto Mixto*, **Mercado y Lista de Compras** (con conmutador entre *Mercado Pro* — escáner EAN/UPC nativo, comparador multi-comercio y selector de tamaño de texto `Aa` — y *Lista Simple* offline) y *Proyección Cambiaria* con `Swift Charts`.
   * **Historial Unificado:** *Tasas Históricas* con gráfica táctil `Swift Charts` (rangos rápidos y filtro Mes a Mes) y *Mis Cálculos*.
 
 ---

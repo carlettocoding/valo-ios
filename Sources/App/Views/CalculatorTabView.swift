@@ -331,7 +331,7 @@ struct CalculatorTabView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Valo")
+            .navigationTitle("Valo iOS")
             .refreshable {
                 await store.refreshRates()
             }
