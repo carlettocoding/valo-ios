@@ -1,6 +1,6 @@
 # 🍏 Valo iOS — Conversor & Herramientas Financieras (100% SwiftUI Nativo)
 
-Versión nativa para iPhone y iPad de **Valo (`v1.9.0`)**, desarrollada íntegramente en **Swift y SwiftUI** sobre el SDK de **iOS 26 (Apple Liquid Glass)** manteniendo compatibilidad desde **iOS 17+**.
+Versión nativa para iPhone y iPad de **Valo (`v1.10.2`)**, desarrollada íntegramente en **Swift y SwiftUI** sobre el SDK de **iOS 26 (Apple Liquid Glass)** manteniendo compatibilidad desde **iOS 17+**.
 
 ---
 
@@ -10,7 +10,7 @@ Versión nativa para iPhone y iPad de **Valo (`v1.9.0`)**, desarrollada íntegra
 * **🎨 Diseño 100% Sistema Apple Puro:** Inspirado en *Apple Bolsa (Stocks)*, *Wallet* y *Ajustes* (`List .insetGrouped`, `SF Symbols` jerárquicos, `SF Pro Rounded` monoespaciado, *swipe-to-delete*, *pull-to-refresh* y barra matemática sobre el teclado numérico nativo del iPhone).
 * **🖼️ Icono Adaptativo del Home Screen:** Compatible con todos los modos de personalización del iPhone (**Claro**, **Oscuro transparente**, **Teñido / Tinted** y **Cristal / Clear**).
 * **🔔 Avisos de Nueva Tasa BCV en Segundo Plano:** Integración con `BGAppRefreshTask` + `UNUserNotificationCenter` compatible con **SideStore** (Apple ID gratuito), notificando en formato simple (`Bs. XXX,XX`) cuando el BCV publica la cotización del siguiente día hábil.
-* **⚖️ Paridad Total con Valo `v1.9.0`:**
+* **⚖️ Paridad Funcional con Valo `v1.10.2`:**
   * **Calculadora:** Dólar BCV, Euro BCV, USDT P2P, **Tasa Promedio** (`BCV + USDT`), Tasa Propia, consulta histórica por calendario y copiado inteligente según dirección.
   * **5 Herramientas + Mercado Pro (Beta):** *Datos de Pago Móvil* (con los **27 bancos SUDEBAN/BCV** diferenciando `0102` BDV y `0175` BDT, y modos *Solo mis datos* vs *Datos + Monto*), *Comparador de Precios*, *Calculadora de Vuelto Mixto*, **Mercado y Lista de Compras** (con conmutador entre *Mercado Pro* — escáner EAN/UPC nativo, comparador multi-comercio y selector de tamaño de texto `Aa` — y *Lista Simple* offline) y *Proyección Cambiaria* con `Swift Charts`.
   * **Historial Unificado:** *Tasas Históricas* con gráfica táctil `Swift Charts` (rangos rápidos y filtro Mes a Mes) y *Mis Cálculos*.

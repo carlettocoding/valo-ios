@@ -243,6 +243,31 @@ struct PriceComparatorToolView: View {
                     }()
                     LabeledContent("Punto de equilibrio", value: breakevenText)
                 }
+
+                if valA > 0 && valB > 0 && usdt > 0 {
+                    let diffUsd = abs(valA - realUsdtB)
+                    let diffBs = diffUsd * usdt
+                    let convieneB = realUsdtB < valA - 0.02
+                    HStack(spacing: 8) {
+                        ValoSecondaryButton(title: "Copiar comparativa", systemImage: "doc.on.clipboard") {
+                            isInputFocused = false
+                            let veredicto = abs(valA - realUsdtB) <= 0.02
+                                ? "Empate técnico"
+                                : (convieneB ? "Conviene pagar en Bolívares (Oferta B)" : "Conviene pagar en Divisas (Oferta A)")
+                            let summary = "Comparativa Valo:\n\(veredicto)\nAhorro real: $\(ValoFormat.simple(diffUsd)) (\(ValoFormat.bs(diffBs, maxDecimals: 2)))"
+                            UIPasteboard.general.string = summary
+                            store.triggerSuccessHaptic()
+                            store.showToast("Comparativa copiada")
+                        }
+
+                        ValoSecondaryButton(title: "Borrar", systemImage: "trash", isDestructive: true) {
+                            isInputFocused = false
+                            ofertaAText = ""
+                            ofertaBText = ""
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
             }
         }
         .onAppear {
@@ -644,6 +669,22 @@ struct ShoppingListToolView: View {
                             UIPasteboard.general.string = str
                             store.triggerSuccessHaptic()
                             store.showToast("Total \(str) copiado")
+                        }
+
+                        ValoSecondaryButton(
+                            title: "Copiar resumen de lista",
+                            systemImage: "list.clipboard"
+                        ) {
+                            let lines = store.shopping.items.map { it -> String in
+                                let q = Double(max(1, it.qty))
+                                let title = it.name.isEmpty ? "Producto" : it.name
+                                let sub = it.currency == .bs ? ValoFormat.bs(it.price * q, maxDecimals: 2) : "\(symbol)\(ValoFormat.simple(it.price * q))"
+                                return "• \(it.qty)x \(title) — \(sub)"
+                            }
+                            let full = (lines + ["", "Total: \(ValoFormat.bs(currentTotals.bs, maxDecimals: 2)) (\(symbol)\(ValoFormat.simple(currentTotals.divisa)))"]).joined(separator: "\n")
+                            UIPasteboard.general.string = full
+                            store.triggerSuccessHaptic()
+                            store.showToast("Lista copiada al portapapeles")
                         }
                     }
                 }

@@ -27,7 +27,7 @@ struct ValoWidgetEntry: TimelineEntry {
                 hayTasaNueva: true,
                 tasaNuevaUsd: 758.20,
                 tasaNuevaEur: 823.10,
-                tasaNuevaFechaTexto: "Mañana",
+                tasaNuevaFechaTexto: "Lunes 28/12",
                 tasaNuevaRawDate: "2026-12-06",
                 lastUpdateText: "04:30 PM"
             ),
@@ -426,6 +426,12 @@ struct ValoPagoMovilWidgetView: View {
                 Text(pm.bankName)
                     .font(.subheadline.weight(.bold))
                     .lineLimit(1)
+                if !pm.cleanBeneficiary.isEmpty && family == .systemMedium {
+                    Text("👤 \(pm.cleanBeneficiary)")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Text("CI: \(pm.readableDoc)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)

@@ -1,8 +1,9 @@
-## 🚀 Valo iOS v1.9.0 — SwiftUI Nativo & Apple Liquid Glass (Alpha)
+## 🚀 Valo iOS v1.10.2 (Build 10) — SwiftUI Nativo, Liquid Glass & Mercado Pro (Beta)
 
-Versión **100% nativa en SwiftUI** compilada con **Xcode 26 (`macos-26`)** con paridad funcional frente a `Valo v1.9.0` y soporte de pantalla completa *edge-to-edge* en toda la familia iPhone e iPad.
+Versión **100% nativa en SwiftUI** compilada con **Xcode 26 (`macos-26`)**, alineada en funcionalidades y versión con `Valo Web v1.10.2` y soporte de pantalla completa *edge-to-edge* en toda la familia iPhone e iPad.
 
-### ✨ Qué incluye esta versión (`v1.9.0`)
+### ✨ Qué incluye esta versión (`v1.10.2 • Build 10`)
+* **💡 Registro de Productos No Listados en REF (`USD $` / `EUR €`) en Mercado Pro:** Opción directa para cargar productos que no aparezcan en los catálogos con soporte de moneda referencial en **Dólares (`$`) o Euros (`€`)** y nota preventiva sobre fluctuación/devaluación en Bolívares.
 * **📱 Pantalla Completa Nativa + Apple Liquid Glass:** Resolución completa sin franjas negras y `TabView` inferior compilado con el SDK de iOS 26.
 * **🎨 Estética Sistema Apple Puro:** Interfaz inspirada en *Bolsa*, *Wallet* y *Ajustes* de Apple, con barra de operadores matemáticos acoplada al teclado numérico oficial de iOS y gráficas interactivas **Swift Charts**.
 * **🖼️ Icono Multi-Apariencia Nativo:** Variantes nativas para los modos **Claro**, **Oscuro**, **Teñido (`Tinted`)** y **Cristal (`Clear`)** del Home Screen del iPhone.

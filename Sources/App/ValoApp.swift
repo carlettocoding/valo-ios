@@ -64,6 +64,11 @@ struct ValoApp: App {
 
 struct RootTabView: View {
     @Bindable var store: ValoStore
+    @AppStorage("valo_ios_global_text_size") private var globalTextSizeRaw: String = MercadoTextSizeMode.normal.rawValue
+
+    private var activeDynamicTypeSize: DynamicTypeSize {
+        (MercadoTextSizeMode(rawValue: globalTextSizeRaw) ?? .normal).dynamicTypeSize
+    }
 
     var body: some View {
         TabView(selection: $store.selectedTab) {
@@ -85,6 +90,7 @@ struct RootTabView: View {
                 }
                 .tag(MainTab.history)
         }
+        .dynamicTypeSize(activeDynamicTypeSize)
         .overlay(alignment: .top) {
             if let toast = store.toastMessage {
                 HStack(spacing: 8) {
@@ -199,6 +205,7 @@ struct SettingsIconBox: View {
 struct SettingsSheetView: View {
     @Bindable var store: ValoStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("valo_ios_global_text_size") private var globalTextSizeRaw: String = MercadoTextSizeMode.normal.rawValue
     @State private var bgStatusText: String = SharedStorage.backgroundScheduleStatusText
     @State private var lastBgCheckText: String = SharedStorage.lastBackgroundCheckText
 
@@ -213,13 +220,19 @@ struct SettingsSheetView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Pantalla") {
+                Section("Pantalla y Tamaño de Texto") {
                     Picker("Apariencia", selection: $store.appearanceOverrideRaw) {
                         Text("Automática (iOS)").tag("system")
                         Text("Modo Claro").tag("light")
                         Text("Modo Oscuro").tag("dark")
                     }
                     .pickerStyle(.segmented)
+
+                    Picker("Tamaño de Texto", selection: $globalTextSizeRaw) {
+                        ForEach(MercadoTextSizeMode.allCases) { mode in
+                            Text(mode.title).tag(mode.rawValue)
+                        }
+                    }
                 }
 
                 Section {
@@ -295,9 +308,9 @@ struct SettingsSheetView: View {
                 }
 
                 Section("Acerca de Valo iOS") {
-                    let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.9.0"
-                    let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-                    LabeledContent("Versión", value: "v\(appVersion) (Build \(appBuild) • Alpha SwiftUI)")
+                    let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.10.2"
+                    let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "10"
+                    LabeledContent("Versión", value: "v\(appVersion) (Build \(appBuild) • SwiftUI)")
                     LabeledContent("Desarrollado por", value: "Carlitos :p")
                     if let url = URL(string: "https://github.com/carlettocoding/valo-ios") {
                         Link(destination: url) {

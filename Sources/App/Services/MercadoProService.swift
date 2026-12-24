@@ -157,14 +157,24 @@ struct MercadoTextSearchResponseDTO: Codable, Equatable {
 
 enum MercadoItemCurrency: String, CaseIterable, Codable, Identifiable {
     case usd = "USD"
+    case eur = "EUR"
     case ves = "VES"
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .usd: return "USD ($)"
+        case .usd: return "REF / USD ($)"
+        case .eur: return "REF / EUR (€)"
         case .ves: return "Bolívares (Bs)"
+        }
+    }
+
+    static func fromCode(_ raw: String) -> MercadoItemCurrency {
+        switch raw.uppercased() {
+        case "VES": return .ves
+        case "EUR": return .eur
+        default: return .usd
         }
     }
 }
@@ -359,6 +369,7 @@ final class MercadoProViewModel {
     // Producto Escaneado y Comparativa
     var currentScannedEan: String = ""
     var scannedResponse: MercadoScanResponseDTO? = nil
+    var isUnlistedManualMode: Bool = false
     var eanHintInput: String = ""
     var isLinkingHint: Bool = false
 
@@ -379,6 +390,10 @@ final class MercadoProViewModel {
             self.state = decoded
         } else {
             self.state = MercadoPersistedState()
+        }
+        if let globalSizeRaw = UserDefaults.standard.string(forKey: "valo_ios_global_text_size"),
+           let globalMode = MercadoTextSizeMode(rawValue: globalSizeRaw) {
+            self.state.textSize = globalMode
         }
         let storedPin = UserDefaults.standard.string(forKey: Self.pinStorageKey) ?? ""
         self.savedPin = storedPin
@@ -501,7 +516,26 @@ final class MercadoProViewModel {
 
     func setTextSize(_ mode: MercadoTextSizeMode) {
         state.textSize = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: "valo_ios_global_text_size")
         persist()
+    }
+
+    func openUnlistedProductRegistration(prefillName: String) {
+        currentScannedEan = ""
+        isUnlistedManualMode = true
+        showTextResultsCard = false
+        let cleaned = prefillName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isDigitsOnly = !cleaned.isEmpty && cleaned.allSatisfy(\.isNumber) && cleaned.count >= 8
+        manualProdName = isDigitsOnly ? "" : cleaned
+        manualProdPriceText = ""
+        manualProdCurrency = .usd
+        manualProdQty = 1
+        scannedResponse = MercadoScanResponseDTO(
+            ok: true,
+            ean: "",
+            product: MercadoProductDTO(ean: "", name: nil, brand: nil, image_url: nil),
+            prices: []
+        )
     }
 
     func activeRate(from store: ValoStore) -> Double {
@@ -527,16 +561,22 @@ final class MercadoProViewModel {
         state.rateOption == .euro ? "€" : "$"
     }
 
-    func priceToBs(_ price: Double, currencyCode: String, bcvUsd: Double) -> Double {
+    func priceToBs(_ price: Double, currencyCode: String, bcvUsd: Double, bcvEur: Double = 0) -> Double {
+        let code = currencyCode.uppercased()
+        if code == "VES" { return price }
+        if code == "EUR" {
+            let safeEur = bcvEur > 0 ? bcvEur : (bcvUsd > 0 ? bcvUsd : 1)
+            return price * safeEur
+        }
         let safeBcv = bcvUsd > 0 ? bcvUsd : 1
-        return currencyCode.uppercased() == "VES" ? price : (price * safeBcv)
+        return price * safeBcv
     }
 
-    func sortedPrices(bcvUsd: Double) -> [(dto: MercadoStorePriceDTO, bsEquiv: Double, usdBcvEquiv: Double)] {
+    func sortedPrices(bcvUsd: Double, bcvEur: Double = 0) -> [(dto: MercadoStorePriceDTO, bsEquiv: Double, usdBcvEquiv: Double)] {
         let list = scannedResponse?.prices ?? []
         let safeBcv = bcvUsd > 0 ? bcvUsd : 1
         return list.map { p in
-            let bs = priceToBs(p.price, currencyCode: p.currency, bcvUsd: safeBcv)
+            let bs = priceToBs(p.price, currencyCode: p.currency, bcvUsd: safeBcv, bcvEur: bcvEur)
             let usd = bs / safeBcv
             return (p, bs, usd)
         }
@@ -558,7 +598,7 @@ final class MercadoProViewModel {
             if isBarcode {
                 showTextResultsCard = false
                 let resp = try await MercadoAPIClient.scanBarcode(ean: digitsOnly, pin: savedPin)
-                applyScannedProduct(ean: digitsOnly, response: resp, bcvUsd: store.activeUsdRate)
+                applyScannedProduct(ean: digitsOnly, response: resp, bcvUsd: store.activeUsdRate, bcvEur: store.activeEurRate)
             } else {
                 let resp = try await MercadoAPIClient.searchByText(query: trimmed, pin: savedPin)
                 textSearchResults = resp.liveResults ?? []
@@ -572,21 +612,24 @@ final class MercadoProViewModel {
         }
     }
 
-    func applyScannedProduct(ean: String, response: MercadoScanResponseDTO, bcvUsd: Double) {
+    func applyScannedProduct(ean: String, response: MercadoScanResponseDTO, bcvUsd: Double, bcvEur: Double = 0) {
         currentScannedEan = ean
         scannedResponse = response
         let prodName = response.product?.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let pricesCount = response.prices?.count ?? 0
+        isUnlistedManualMode = prodName.isEmpty || pricesCount == 0
         manualProdName = prodName
         if prodName.isEmpty {
             eanHintInput = ""
         }
 
-        let ranked = sortedPrices(bcvUsd: bcvUsd)
+        let ranked = sortedPrices(bcvUsd: bcvUsd, bcvEur: bcvEur)
         if let activeMatch = ranked.first(where: { $0.dto.store_id == state.activeStoreId }) ?? ranked.first {
             manualProdPriceText = ValoFormat.bankAmount(activeMatch.dto.price)
-            manualProdCurrency = activeMatch.dto.currency.uppercased() == "VES" ? .ves : .usd
+            manualProdCurrency = MercadoItemCurrency.fromCode(activeMatch.dto.currency)
         } else {
             manualProdPriceText = ""
+            manualProdCurrency = .usd
         }
     }
 
@@ -601,7 +644,7 @@ final class MercadoProViewModel {
 
         do {
             let resp = try await MercadoAPIClient.scanBarcode(ean: currentScannedEan, hint: hint, pin: savedPin)
-            applyScannedProduct(ean: currentScannedEan, response: resp, bcvUsd: store.activeUsdRate)
+            applyScannedProduct(ean: currentScannedEan, response: resp, bcvUsd: store.activeUsdRate, bcvEur: store.activeEurRate)
             let count = resp.prices?.count ?? 0
             if count > 0 {
                 store.triggerSuccessHaptic()
@@ -655,7 +698,9 @@ final class MercadoProViewModel {
                 pin: savedPin
             )
             if !currentScannedEan.isEmpty {
-                applyScannedProduct(ean: currentScannedEan, response: updated, bcvUsd: store.activeUsdRate)
+                applyScannedProduct(ean: currentScannedEan, response: updated, bcvUsd: store.activeUsdRate, bcvEur: store.activeEurRate)
+            } else if let assignedEan = updated.ean, !assignedEan.isEmpty {
+                applyScannedProduct(ean: assignedEan, response: updated, bcvUsd: store.activeUsdRate, bcvEur: store.activeEurRate)
             }
         } catch MercadoAPIError.unauthorizedPin {
             lockSession(errorMessage: "PIN requerido para sincronizar precios en la nube.")
@@ -691,22 +736,31 @@ final class MercadoProViewModel {
         store.showToast("Agregado: \(name)")
     }
 
+    func itemSubtotalBs(_ item: MercadoCartItem, store: ValoStore) -> Double {
+        let q = Double(max(1, item.qty))
+        let rate = activeRate(from: store)
+        switch item.currency {
+        case .ves:
+            return item.price * q
+        case .eur:
+            let eurRate = (state.rateOption == .euro) ? rate : (store.activeEurRate > 0 ? store.activeEurRate : rate)
+            return item.price * q * eurRate
+        case .usd:
+            if state.rateOption == .euro {
+                let usdRate = store.activeUsdRate > 0 ? store.activeUsdRate : rate
+                return item.price * q * usdRate
+            }
+            return item.price * q * rate
+        }
+    }
+
     func cartTotals(store: ValoStore) -> (fx: Double, bs: Double) {
         let rate = activeRate(from: store)
         var totalBs = 0.0
-        var totalFx = 0.0
         for it in state.items {
-            let q = Double(max(1, it.qty))
-            if it.currency == .ves {
-                let subBs = it.price * q
-                totalBs += subBs
-                totalFx += rate > 0 ? (subBs / rate) : 0
-            } else {
-                let subFx = it.price * q
-                totalFx += subFx
-                totalBs += subFx * rate
-            }
+            totalBs += itemSubtotalBs(it, store: store)
         }
+        let totalFx = rate > 0 ? (totalBs / rate) : 0
         return (totalFx, totalBs)
     }
 

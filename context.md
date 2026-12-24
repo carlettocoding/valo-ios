@@ -32,8 +32,8 @@ Este documento actúa como la **Fuente de Verdad** del proyecto independiente **
 
 ## 4. Control de Versiones y Módulo de Prueba `Mercado Pro`
 
-* **Versión visible actual:** Mantener `MARKETING_VERSION: "1.9.0"` durante la fase Alpha de adaptación, incrementando `CURRENT_PROJECT_VERSION` en cada compilación (`Build 9`).
-* **Mostrar número de Build en Ajustes:** `SettingsSheetView` en `Sources/App/ValoApp.swift` lee dinámicamente `CFBundleShortVersionString` y `CFBundleVersion` del `Info.plist` para mostrar `v1.9.0 (Build 9 • Alpha SwiftUI)`.
+* **Versión visible actual:** `MARKETING_VERSION: "1.10.2"` y `CURRENT_PROJECT_VERSION: "10"` (`v1.10.2 • Build 10`), homologada con las integraciones de `Valo Web v1.10.2`.
+* **Mostrar número de Build en Ajustes:** `SettingsSheetView` en `Sources/App/ValoApp.swift` lee dinámicamente `CFBundleShortVersionString` y `CFBundleVersion` del `Info.plist` para mostrar `v1.10.2 (Build 10 • SwiftUI)`, además de selector global de tamaño de texto (`Compacto`, `Normal`, `Amplio`, `Extra Grande`).
 * **Integración de Prueba `Valo Mercado Pro` (Exclusiva en iOS):**
   * Ubicada dentro de `Herramientas -> Mercado y Lista de Compras` (`ShoppingHubToolView`), con conmutador instantáneo entre **`✨ Mercado Pro`** y **`📝 Lista Simple`** (offline).
   * Incluye escáner nativo HD (`AVFoundation` con Zoom `1x/1.5x/2x`, linterna, cambio de lente y enfoque), decodificador de códigos en fotos (`Apple Vision`), conexión en vivo al backend de Cloudflare (`https://valo-mercado.carlettocoding.workers.dev`), catálogo de 28+ cadenas venezolanas + comercios personalizados, vinculador inteligente `?hint=`, guardado colaborativo de precios en D1 (`POST /api/price`) y selector de tamaño de texto **`Aa`** (`Compacto`, `Normal`, `Amplio`, `Extra Grande`).

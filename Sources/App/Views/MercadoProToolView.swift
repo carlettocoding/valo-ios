@@ -527,6 +527,21 @@ struct MercadoProToolView: View {
                     }
                 }
             }
+
+            Button {
+                isFieldFocused = false
+                withAnimation(.snappy) {
+                    vm.openUnlistedProductRegistration(prefillName: vm.lookupText)
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus.circle.fill")
+                    Text("¿No está en la lista? Cargar producto en REF ($ / €)")
+                }
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(.orange)
+            }
+            .buttonStyle(.plain)
         } header: {
             HStack {
                 Label("Escanear o Buscar Producto", systemImage: "barcode")
@@ -671,7 +686,8 @@ struct MercadoProToolView: View {
         let prod = vm.scannedResponse?.product
         let prodName = prod?.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let hasIdentifiedProduct = !prodName.isEmpty
-        let rankedPrices = vm.sortedPrices(bcvUsd: store.activeUsdRate)
+        let rankedPrices = vm.sortedPrices(bcvUsd: store.activeUsdRate, bcvEur: store.activeEurRate)
+        let showRefAdvisoryNote = vm.isUnlistedManualMode || !hasIdentifiedProduct || rankedPrices.isEmpty || vm.manualProdCurrency == .ves
 
         Section("Comparativa por Supermercado") {
             // Cabecera del producto
@@ -696,17 +712,27 @@ struct MercadoProToolView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("EAN \(vm.currentScannedEan)")
+                    Text(vm.currentScannedEan.isEmpty ? "REGISTRO MANUAL" : "EAN \(vm.currentScannedEan)")
                         .font(.caption2.monospaced())
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Color(.tertiarySystemFill), in: Capsule())
 
-                    Text(hasIdentifiedProduct ? prodName : "Código nuevo — vincúlalo o anota su nombre abajo")
-                        .font(.subheadline.weight(.heavy))
+                    Text(
+                        hasIdentifiedProduct
+                            ? prodName
+                            : (vm.currentScannedEan.isEmpty
+                                ? "Producto nuevo o no listado en búsqueda"
+                                : "Código nuevo — vincúlalo o anota su nombre abajo")
+                    )
+                    .font(.subheadline.weight(.heavy))
 
                     if let brand = prod?.brand, !brand.isEmpty {
                         Text("Marca: \(brand)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if vm.currentScannedEan.isEmpty {
+                        Text("Guarda su precio referencial para tenerlo disponible en este comercio")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -750,14 +776,17 @@ struct MercadoProToolView: View {
             }
 
             // Lista ordenada del más barato al más caro
-            if rankedPrices.isEmpty {
-                Text("Sin precios previos para este código. Ingresa el precio del anaquel abajo para guardarlo en la nube.")
+            if rankedPrices.isEmpty && !vm.currentScannedEan.isEmpty {
+                Text("Sin precios previos para este código. Ingresa el precio del anaquel abajo (de preferencia en REF USD $ o EUR €) para guardarlo en la nube.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else {
+            } else if !rankedPrices.isEmpty {
                 ForEach(Array(rankedPrices.enumerated()), id: \.element.dto.id) { index, entry in
                     let isBest = (index == 0)
                     let sourceBadge = (entry.dto.source == "live_api") ? "🟢 En vivo" : "👥 Reportado"
+                    let refTag = entry.dto.currency.uppercased() == "EUR"
+                        ? "€\(ValoFormat.simple(entry.dto.price)) EUR"
+                        : "$\(ValoFormat.simple(entry.usdBcvEquiv)) BCV"
 
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -769,7 +798,7 @@ struct MercadoProToolView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
-                            Text("\(ValoFormat.bs(entry.bsEquiv, maxDecimals: 2)) · $\(ValoFormat.simple(entry.usdBcvEquiv)) BCV")
+                            Text("\(ValoFormat.bs(entry.bsEquiv, maxDecimals: 2)) · \(refTag)")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -779,7 +808,7 @@ struct MercadoProToolView: View {
                         Button("+ Usar") {
                             let chosenName = vm.manualProdName.trimmingCharacters(in: .whitespacesAndNewlines)
                             let finalName = chosenName.isEmpty ? (hasIdentifiedProduct ? prodName : "EAN \(vm.currentScannedEan)") : chosenName
-                            let curr: MercadoItemCurrency = entry.dto.currency.uppercased() == "VES" ? .ves : .usd
+                            let curr = MercadoItemCurrency.fromCode(entry.dto.currency)
                             vm.addItemToCart(
                                 ean: vm.currentScannedEan,
                                 name: finalName,
@@ -803,9 +832,17 @@ struct MercadoProToolView: View {
 
             // Formulario: Marcar precio del anaquel y guardar en Cloudflare D1
             VStack(alignment: .leading, spacing: 10) {
-                Text("🏷️ Marcar precio del anaquel / Agregar a mi lista")
+                Text("🏷️ Marcar precio del anaquel / Guardar en catálogo y mi lista")
                     .font(.caption.weight(.heavy))
                     .foregroundStyle(.blue)
+
+                if showRefAdvisoryNote {
+                    Text("💡 Nota al guardar en el servidor: Carga de preferencia este producto con su precio en REF / Divisas (Dólares $ o Euros €). En Bolívares (Bs) el precio fluctúa mucho y se devalúa con la tasa, por lo que no se mantendrá actualizado al día.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .padding(10)
+                        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
 
                 TextField("Nombre del producto", text: $vm.manualProdName)
                     .textFieldStyle(.roundedBorder)
@@ -849,22 +886,39 @@ struct MercadoProToolView: View {
     private var liveTextSearchResultsSection: some View {
         Section {
             if vm.textSearchResults.isEmpty {
-                Text("No se encontraron coincidencias en catálogos en vivo.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("No se encontró '\(vm.lookupText.trimmingCharacters(in: .whitespacesAndNewlines))' en los catálogos.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    ValoSecondaryButton(
+                        title: "Guardar este producto en REF ($ / €)",
+                        systemImage: "plus.circle.fill",
+                        iconColor: .orange
+                    ) {
+                        withAnimation(.snappy) {
+                            vm.openUnlistedProductRegistration(prefillName: vm.lookupText)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
             } else {
                 ForEach(vm.textSearchResults) { hit in
-                    let bs = vm.priceToBs(hit.price, currencyCode: hit.currency, bcvUsd: store.activeUsdRate)
+                    let bs = vm.priceToBs(hit.price, currencyCode: hit.currency, bcvUsd: store.activeUsdRate, bcvEur: store.activeEurRate)
                     let safeBcv = store.activeUsdRate > 0 ? store.activeUsdRate : 1
                     let usd = bs / safeBcv
-                    let cleanHitEan = (hit.ean ?? "").filter(\.isNumber)
+                    let rawEan = hit.ean ?? ""
+                    let cleanHitEan = rawEan.hasPrefix("MANUAL-") ? "" : rawEan.filter(\.isNumber)
+                    let fxLabel = hit.currency.uppercased() == "EUR"
+                        ? "€\(ValoFormat.simple(hit.price))"
+                        : "$\(ValoFormat.simple(usd))"
 
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(hit.name)
                                 .font(.subheadline.weight(.bold))
                                 .lineLimit(2)
-                            Text("\(hit.store_name) · $\(ValoFormat.simple(usd)) (\(ValoFormat.bs(bs, maxDecimals: 2)))\(!cleanHitEan.isEmpty ? " · EAN \(cleanHitEan)" : "")")
+                            Text("\(hit.store_name) · \(fxLabel) (\(ValoFormat.bs(bs, maxDecimals: 2)))\(!cleanHitEan.isEmpty ? " · EAN \(cleanHitEan)" : "")")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -876,7 +930,7 @@ struct MercadoProToolView: View {
                                 vm.lookupText = cleanHitEan
                                 triggerLookup(cleanHitEan)
                             } else {
-                                let curr: MercadoItemCurrency = hit.currency.uppercased() == "VES" ? .ves : .usd
+                                let curr = MercadoItemCurrency.fromCode(hit.currency)
                                 vm.addItemToCart(
                                     ean: "",
                                     name: hit.name,
@@ -897,6 +951,20 @@ struct MercadoProToolView: View {
                     }
                     .padding(.vertical, 2)
                 }
+
+                Button {
+                    withAnimation(.snappy) {
+                        vm.openUnlistedProductRegistration(prefillName: vm.lookupText)
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus.circle.fill")
+                        Text("¿No aparece el que buscas? Registrar nuevo producto en REF ($ / €)")
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.orange)
+                }
+                .padding(.vertical, 2)
             }
         } header: {
             HStack {
@@ -988,9 +1056,8 @@ struct MercadoProToolView: View {
                 .padding(.vertical, 12)
             } else {
                 ForEach(vm.state.items) { item in
-                    let q = Double(max(1, item.qty))
-                    let subBs = (item.currency == .ves) ? (item.price * q) : (item.price * q * rate)
-                    let subFx = (item.currency == .ves) ? (rate > 0 ? subBs / rate : 0) : (item.price * q)
+                    let subBs = vm.itemSubtotalBs(item, store: store)
+                    let subFx = rate > 0 ? (subBs / rate) : (item.price * Double(max(1, item.qty)))
 
                     HStack(spacing: 10) {
                         Button {
@@ -1145,9 +1212,13 @@ struct MercadoProToolView: View {
         guard !vm.state.items.isEmpty else { return }
         var lines: [String] = vm.state.items.map { it in
             let q = Double(max(1, it.qty))
-            let amt = it.currency == .ves
-                ? ValoFormat.bs(it.price * q, maxDecimals: 2)
-                : "$\(ValoFormat.simple(it.price * q))"
+            let amt: String = {
+                switch it.currency {
+                case .ves: return ValoFormat.bs(it.price * q, maxDecimals: 2)
+                case .eur: return "€\(ValoFormat.simple(it.price * q))"
+                case .usd: return "$\(ValoFormat.simple(it.price * q))"
+                }
+            }()
             return "• \(it.qty)x \(it.name) (\(it.storeName)) — \(amt)"
         }
         lines.append("")
